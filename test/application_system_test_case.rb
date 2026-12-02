@@ -1,0 +1,37 @@
+require "test_helper"
+
+class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
+  # Headless Chromium at an iPhone-sized viewport (Chromium + chromedriver are
+  # installed in Dockerfile.dev).
+  Capybara.register_driver :headless_chromium do |app|
+    options = Selenium::WebDriver::Chrome::Options.new
+    options.binary = "/usr/bin/chromium" if File.exist?("/usr/bin/chromium")
+    %w[--headless=new --no-sandbox --disable-dev-shm-usage --disable-gpu --window-size=430,932].each { |a| options.add_argument(a) }
+    driver_opts = { browser: :chrome, options: options }
+    if File.exist?("/usr/bin/chromedriver")
+      driver_opts[:service] = Selenium::WebDriver::Chrome::Service.new(path: "/usr/bin/chromedriver")
+    end
+    Capybara::Selenium::Driver.new(app, **driver_opts)
+  end
+
+  driven_by :headless_chromium
+  Capybara.default_max_wait_time = 5
+  # Icon buttons and borderless writing areas are labelled with aria-label.
+  Capybara.enable_aria_label = true
+  parallelize(workers: 1)
+
+  # Jobs (prompt generation) run inline so the browser sees their outcome.
+  setup { ActiveJob::Base.queue_adapter = :inline }
+
+  def sign_in_as(user)
+    visit new_user_session_path
+    fill_in "Email", with: user.email
+    fill_in "Password", with: PASSWORD
+    click_on "Sign in"
+    assert_no_current_path new_user_session_path, wait: Capybara.default_max_wait_time
+  end
+
+  def assert_saved
+    assert_selector "[data-testid=save-status][data-status=saved]", wait: 8
+  end
+end

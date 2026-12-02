@@ -1,0 +1,9 @@
+<% if resource.errors.any? %>
+  <div class="mb-4 rounded-xl bg-accent-soft px-4 py-3 text-sm text-ink" role="alert" data-testid="form-errors">
+    <ul class="space-y-1">
+      <% resource.errors.full_messages.each do |message| %>
+        <li><%= message %></li>
+      <% end %>
+    </ul>
+  </div>
+<% end %>

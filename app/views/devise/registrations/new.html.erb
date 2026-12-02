@@ -1,0 +1,21 @@
+<% content_for :heading, "Start your journal" %>
+<% content_for :subheading, "Daily pages with your own prompts, plus a few fresh ones." %>
+
+<%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { class: "space-y-4" }) do |f| %>
+  <%= render "devise/shared/error_messages", resource: resource %>
+  <div>
+    <%= f.label :email, class: "field-label" %>
+    <%= f.email_field :email, autofocus: true, autocomplete: "email", class: "field-input" %>
+  </div>
+  <div>
+    <%= f.label :password, class: "field-label" %>
+    <%= f.password_field :password, autocomplete: "new-password", class: "field-input", placeholder: "#{@minimum_password_length} characters minimum" %>
+  </div>
+  <div>
+    <%= f.label :password_confirmation, class: "field-label" %>
+    <%= f.password_field :password_confirmation, autocomplete: "new-password", class: "field-input" %>
+  </div>
+  <%= f.submit "Create account", class: "btn-primary" %>
+<% end %>
+
+<%= render "devise/shared/links" %>

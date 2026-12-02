@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <%= render "layouts/head" %>
+  </head>
+  <body class="min-h-dvh">
+    <main class="app-shell app-gutter safe-top safe-bottom flex min-h-dvh flex-col justify-center py-10">
+      <div class="mb-8 text-center">
+        <%= image_tag "/icon.svg", alt: "", class: "mx-auto mb-4 size-14 rounded-2xl" %>
+        <h1 class="font-serif text-3xl text-ink"><%= content_for(:heading) || "Journal" %></h1>
+        <% if content_for?(:subheading) %>
+          <p class="mt-2 text-[15px] text-muted"><%= yield :subheading %></p>
+        <% end %>
+      </div>
+      <% if notice.present? %>
+        <p class="mb-4 rounded-xl bg-accent-soft px-4 py-3 text-sm text-ink" role="status"><%= notice %></p>
+      <% end %>
+      <% if alert.present? %>
+        <p class="mb-4 rounded-xl bg-accent-soft px-4 py-3 text-sm text-ink" role="alert"><%= alert %></p>
+      <% end %>
+      <%= yield %>
+    </main>
+  </body>
+</html>

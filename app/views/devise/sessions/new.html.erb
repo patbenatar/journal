@@ -1,0 +1,17 @@
+<% content_for :subheading, "A few minutes with yourself, every day." %>
+
+<%= form_for(resource, as: resource_name, url: session_path(resource_name), html: { class: "space-y-4" }) do |f| %>
+  <div>
+    <%= f.label :email, class: "field-label" %>
+    <%= f.email_field :email, autofocus: true, autocomplete: "email", class: "field-input" %>
+  </div>
+  <div>
+    <%= f.label :password, class: "field-label" %>
+    <%= f.password_field :password, autocomplete: "current-password", class: "field-input" %>
+  </div>
+  <%# Always remember: this is a personal home-screen app. %>
+  <%= f.hidden_field :remember_me, value: "1" if devise_mapping.rememberable? %>
+  <%= f.submit "Sign in", class: "btn-primary" %>
+<% end %>
+
+<%= render "devise/shared/links" %>

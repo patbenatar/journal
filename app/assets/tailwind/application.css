@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+/* The React app lives outside app/views; make sure its classes are generated. */
+@source "../../frontend";
+
+/* Design tokens. Every color is a CSS variable so light/dark is one switch and
+   the native app can mirror the same palette later. */
+:root {
+  --paper: #f5f0e8;
+  --card: #fffdf9;
+  --ink: #2a241f;
+  --muted: #857a6f;
+  --faint: #b3a99d;
+  --line: #e6ddd0;
+  --accent: #b4532a;
+  --accent-soft: #f3e2d7;
+  --ai: #6a5aa8;
+  --ai-soft: #ebe7f6;
+  --ok: #3f7d58;
+  --warn: #a8641b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #161412;
+    --card: #201d1a;
+    --ink: #ede5da;
+    --muted: #9b9085;
+    --faint: #6d645b;
+    --line: #34302b;
+    --accent: #e27b4f;
+    --accent-soft: #3a2a21;
+    --ai: #a99be0;
+    --ai-soft: #2a2638;
+    --ok: #7cc196;
+    --warn: #e0a560;
+  }
+}
+
+@theme {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-ai: var(--ai);
+  --color-ai-soft: var(--ai-soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --font-serif: "Iowan Old Style", "New York", ui-serif, "Palatino", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", "Liberation Sans", Arial, sans-serif;
+}
+
+@layer base {
+  html {
+    /* Native-app feel: no double-tap zoom, no text auto-inflation. */
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    color-scheme: light dark;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--paper);
+  }
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    overscroll-behavior-y: none;
+  }
+  /* iOS zooms into inputs under 16px; never let it. */
+  input, textarea, select {
+    font-size: max(16px, 1em);
+  }
+}
+
+@layer components {
+  /* THE responsive content column, phone first. Never add your own max-w-*
+     page wrapper — every screen is already inside it. */
+  .app-shell {
+    @apply mx-auto w-full max-w-md md:max-w-2xl;
+  }
+  .app-gutter {
+    @apply px-4 md:px-6;
+  }
+
+  .card {
+    @apply rounded-2xl border border-line bg-card;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-muted;
+  }
+  .field-input {
+    @apply w-full rounded-xl border border-line bg-card px-4 py-3 text-ink placeholder:text-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25;
+  }
+  .btn-primary {
+    @apply inline-flex w-full items-center justify-center rounded-xl bg-accent px-4 py-3 text-center text-[15px] font-semibold text-white transition active:scale-[0.99] active:opacity-90 disabled:opacity-50;
+  }
+  .btn-quiet {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted transition active:bg-line/60;
+  }
+
+  /* Borderless, auto-growing writing area. */
+  .writing {
+    @apply block w-full resize-none border-0 bg-transparent p-0 font-serif text-[17px] leading-relaxed text-ink placeholder:text-faint focus:outline-none focus:ring-0;
+  }
+
+  .safe-top { padding-top: env(safe-area-inset-top); }
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+/* Motion for sheets and loading placeholders. */
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes rise { from { transform: translateY(16px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes shimmer { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+.shimmer {
+  background: linear-gradient(90deg, var(--line) 25%, color-mix(in oklab, var(--line) 40%, transparent) 50%, var(--line) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer { animation: none; }
+}

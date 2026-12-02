@@ -1,0 +1,137 @@
+# AGENTS.md — Working in this repo
+
+How AI coding agents work on **Journal**. **Read [`PLAN.md`](PLAN.md) first** for
+what the app is, the data model, and the ChatGPT/MCP roadmap.
+
+---
+
+## Running it
+
+Everything is dockerized — no host Ruby/Node needed.
+
+```bash
+docker compose up -d          # app + postgres + mailpit + css & js watchers
+docker compose down
+docker compose logs app -f
+```
+
+| Service | URL / Port | Purpose |
+| --- | --- | --- |
+| `app` | http://localhost:**3005** | Rails (container 3000 → host 3005; 3000–3004 are held by other local projects) |
+| `postgres` | localhost:**5437** | Postgres 18, same major as the cluster (5432–5436 are taken) |
+| `mailpit` | http://localhost:**8028** | Catches dev email (password resets) |
+| `css` | — | `tailwindcss:watch` → `app/assets/builds/tailwind.css` |
+| `js` | — | Node 26, `npm run watch` (esbuild) → `app/assets/builds/journal.js` |
+
+- Containers run as uid `1000:1000` so bind-mounted files stay yours.
+- Gems are baked into the image at `/usr/local/bundle`. **After editing the
+  Gemfile:** `docker compose run --rm --no-deps -u 0 --entrypoint bash app -c "bundle lock && chown 1000:1000 Gemfile.lock"`, then
+  `docker compose build app css && docker compose up -d`.
+- Seeded dev account: **demo@example.com / password123** (with a few past pages).
+- `OPENAI_API_KEY` in `.env` turns on real prompt generation; without it, fresh
+  prompts come from a built-in list.
+
+---
+
+## Testing — the rules
+
+```bash
+docker compose exec app bin/rails test          # models, services, API (fast)
+docker compose exec app bin/rails test:system   # headless Chromium, drives the React app
+docker run --rm -u 1000:1000 -e HOME=/tmp -v "$PWD":/app -w /app node:26-slim npm run typecheck
+```
+
+**Every user-facing feature ships with a Capybara system test** that drives the
+real flow in the browser (the React app needs `app/assets/builds/journal.js`, so
+keep the `js` service running or `npm run build`).
+
+- New UI feature → system test through the actual flow.
+- New API endpoint → integration test in `test/integration/api_test.rb`,
+  auth-scoped AND ownership-scoped (another user's record must 404).
+- New service logic → test under `test/services/`.
+- OpenAI is stubbed at the HTTP hop: `with_openai_key { … }` +
+  `stub_openai_prompts` (`test/support/openai_stub.rb`). No test may reach the
+  network (`WebMock.disable_net_connect!`).
+- System tests run jobs inline. `Capybara.enable_aria_label` is on — icon buttons
+  and the borderless writing areas are found by their `aria-label`.
+- `assert_saved` waits for the autosave indicator to say "Saved".
+- Use `data-testid="…"` for anything a test must target unambiguously.
+
+---
+
+## Architecture conventions
+
+- **Rails is a JSON API + one HTML shell.** `AppController#show` serves the React
+  app for every client route; the API lives under `/api` (`app/controllers/api`).
+  Auth pages are server-rendered Devise views (`app/views/devise`), styled with
+  the same tokens. Session cookie lasts a year so the home-screen app stays
+  signed in.
+- **Everything is scoped to `current_user`.** Reach records through the
+  ownership graph (`current_user.entries…`, the `entries.user_id` join for
+  prompts), never by bare id.
+- **Business logic lives in services** (`app/services/<domain>/<action>.rb`):
+  `Entries::Open` (lay out a page), `Prompts::Generate` (AI prompts),
+  `OpenaiClient` (Responses API + Structured Outputs). Controllers stay thin;
+  the future MCP tools and iOS API must call the same services.
+- **Pages are snapshots.** Templates are copied onto a page when it's created;
+  never make a template change rewrite existing pages.
+- **JSON shapes are defined once** in `app/presenters/entry_presenter.rb`, mirrored
+  as TypeScript types in `app/frontend/lib/api.ts`. Change both together.
+- **Autosave is the save model.** There are no save buttons. Every editable field
+  uses `useAutosave` (`app/frontend/lib/useAutosave.ts`): debounced, one request
+  in flight per field, retry with backoff, flush with `keepalive` when the app is
+  backgrounded, and reports to the global `<SaveIndicator>`. Server responses
+  never overwrite a field the user is typing in (polling only merges pending AI
+  prompts' text/status).
+- **Mobile first, one column.** Screens render inside `.app-shell` + `.app-gutter`
+  (`app/assets/tailwind/application.css`); never add your own `max-w-*` page
+  wrapper. Respect safe areas (`.safe-top` / `.safe-bottom`), keep inputs ≥16px
+  (iOS zoom), and nothing may overflow horizontally.
+- **Design tokens are CSS variables** (`--paper`, `--ink`, `--accent`, `--ai`, …)
+  exposed as Tailwind colors (`bg-paper`, `text-muted`, …) with a dark-mode set.
+  Use them, not raw palette colors. Serif (`font-serif`) is for the user's
+  writing and prompts; sans for UI chrome.
+- **Solid Queue runs inside Puma** (`SOLID_QUEUE_IN_PUMA`, async mode) with its
+  tables in the primary database. Recurring jobs: `config/recurring.yml`.
+- **Env vars:** use `ENV["X"].presence || default` — Compose hands containers
+  empty strings for unset vars.
+
+---
+
+## Deploying
+
+Pushing to `main` runs `.github/workflows/deploy.yml`: builds
+`ghcr.io/patbenatar/journal`, then `kubectl set image deployment/web` in the
+`journal` namespace of the personal DOKS cluster. Manifests live in the
+`k8s-personal` repo (`apps/journal.yaml`, namespace + deployer in `base/`, DB role
+via `postgres/init-apps.sh`). Production env comes from the `journal/app-env`
+secret (`SECRET_KEY_BASE`, `OPENAI_API_KEY`, `SMTP_*`, `MAILER_FROM`) and
+`journal/database` (`DATABASE_URL`).
+
+---
+
+## Working style
+
+- Commit and push only when asked; one logical change per commit.
+- Track each piece of user feedback as an explicit todo the moment it lands.
+
+## Where things live
+
+```
+app/
+├── controllers/api/     # JSON API (thin)
+├── controllers/app_controller.rb  # HTML shell for the React app
+├── frontend/            # React + TypeScript (esbuild → app/assets/builds/journal.js)
+│   ├── lib/             # api client, router, dates, autosave + save status
+│   ├── components/      # TabBar, ScreenHeader, SaveIndicator, AutoTextarea, ActionSheet, icons
+│   └── screens/         # DayScreen, HistoryScreen, SettingsScreen
+├── jobs/                # GenerateEntryPromptsJob, PrepareDailyEntriesJob
+├── models/              # User, PromptTemplate, Entry, EntryPrompt
+├── presenters/          # EntryPresenter (JSON shapes)
+├── services/            # Entries::Open, Prompts::Generate, OpenaiClient
+└── views/               # layouts (app shell + auth), styled Devise views
+test/
+├── integration/api_test.rb
+├── services/  models/  system/
+└── support/openai_stub.rb
+```

@@ -1,0 +1,30 @@
+# The JSON shapes for journal pages, shared by every API endpoint.
+module EntryPresenter
+  module_function
+
+  def full(entry)
+    {
+      date: entry.date.iso8601,
+      notes: entry.notes,
+      updated_at: entry.updated_at,
+      prompts: entry.entry_prompts.map { |p| prompt(p) }
+    }
+  end
+
+  def prompt(prompt)
+    prompt.slice(:id, :kind, :status, :source, :body, :response, :position)
+  end
+
+  def summary(entry)
+    prompts = entry.entry_prompts.to_a
+    texts = entry.written_texts
+    {
+      date: entry.date.iso8601,
+      answered: prompts.count(&:answered?),
+      total: prompts.size,
+      has_notes: entry.notes.strip.present?,
+      excerpt: texts.first.to_s.squish.truncate(160),
+      words: texts.sum { |t| t.split.size }
+    }
+  end
+end

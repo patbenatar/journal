@@ -1,0 +1,26 @@
+<% content_for :heading, "Account" %>
+
+<%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { method: :put, class: "space-y-4" }) do |f| %>
+  <%= render "devise/shared/error_messages", resource: resource %>
+  <div>
+    <%= f.label :email, class: "field-label" %>
+    <%= f.email_field :email, autocomplete: "email", class: "field-input" %>
+  </div>
+  <div>
+    <%= f.label :password, "New password", class: "field-label" %>
+    <%= f.password_field :password, autocomplete: "new-password", class: "field-input", placeholder: "Leave blank to keep it" %>
+  </div>
+  <div>
+    <%= f.label :password_confirmation, "Confirm new password", class: "field-label" %>
+    <%= f.password_field :password_confirmation, autocomplete: "new-password", class: "field-input" %>
+  </div>
+  <div>
+    <%= f.label :current_password, class: "field-label" %>
+    <%= f.password_field :current_password, autocomplete: "current-password", class: "field-input", placeholder: "Needed to confirm changes" %>
+  </div>
+  <%= f.submit "Save", class: "btn-primary" %>
+<% end %>
+
+<div class="mt-6 text-center text-[15px]">
+  <%= link_to "Back to journal", "/settings", class: "text-accent" %>
+</div>

@@ -1,0 +1,88 @@
+name: journal
+
+services:
+  postgres:
+    # Matches the shared cluster Postgres (k8s-personal/postgres).
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: journal_development
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    ports:
+      # Host 5437 -> container 5432 (5432-5436 are held by other local projects).
+      - "5437:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    # Run as the host user so files written to the bind mount stay owned by you.
+    user: "1000:1000"
+    environment:
+      RAILS_ENV: development
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      # Empty is fine: prompt generation falls back to a canned prompt.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      SOLID_QUEUE_IN_PUMA: "true"
+      HOME: /tmp
+    volumes:
+      - .:/app
+    ports:
+      # Host 3005 -> container 3000 (3000-3004 are held by other local projects).
+      - "3005:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    stdin_open: true
+    tty: true
+
+  mailpit:
+    image: axllent/mailpit:latest
+    # Catches all dev email (Devise password resets). SMTP on 1025 internally.
+    ports:
+      # Host 8028 -> container 8025 (8025-8027 are held by other local projects).
+      - "8028:8025"
+
+  # Recompiles app/assets/builds/tailwind.css on change. Skips db:prepare.
+  css:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    user: "1000:1000"
+    entrypoint: ["bin/rails"]
+    command: ["tailwindcss:watch[always]"]
+    environment:
+      RAILS_ENV: development
+      HOME: /tmp
+    volumes:
+      - .:/app
+    tty: true
+
+  # Rebuilds app/assets/builds/journal.js (the React app) on change. Node only
+  # lives here — the app image stays Ruby-only.
+  js:
+    image: node:26-slim
+    user: "1000:1000"
+    working_dir: /app
+    command: ["sh", "-c", "npm install --no-audit --no-fund && npm run watch"]
+    environment:
+      HOME: /tmp
+    volumes:
+      - .:/app
+    tty: true
+
+volumes:
+  postgres_data:
