@@ -55,5 +55,5 @@ group :test do
   gem "capybara"
   gem "selenium-webdriver"
   # No test may reach the network; the OpenAI API is stubbed at the HTTP hop.
-  gem "webmock", "~> 3.26"
+  gem "webmock", "~> 4.0"
 end
