@@ -23,7 +23,12 @@ Rails.application.routes.draw do
     end
   end
 
+  # TEMPORARY: ChatGPT MCP feasibility probe (app/controllers/mcp_test_controller.rb).
+  post "mcp-test/:token", to: "mcp_test#rpc"
+  get  "mcp-test/:token", to: "mcp_test#sse_unsupported"
+  get  "mcp-test/:token/calls", to: "mcp_test#calls", defaults: { format: :json }
+
   # Everything else is a client-side route of the React app.
   root "app#show"
-  get "*path", to: "app#show", constraints: ->(req) { req.format.html? && !req.path.start_with?("/api", "/users", "/rails") }
+  get "*path", to: "app#show", constraints: ->(req) { req.format.html? && !req.path.start_with?("/api", "/users", "/rails", "/mcp-test") }
 end
