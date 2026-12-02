@@ -1,4 +1,17 @@
 require "test_helper"
+require "capybara/selenium/driver_specializations/chrome_driver"
+
+# Capybara 3.40 resets sessions with CDP Storage.clearDataForOrigin(origin: "*"),
+# which current Chrome (GitHub runners) rejects as an invalid URL. Clear the
+# cookies directly instead (the app keeps no other browser storage).
+module ChromeResetWithoutWildcardOrigin
+  def execute_cdp(cmd, **args)
+    return @browser.manage.delete_all_cookies if cmd == "Storage.clearDataForOrigin" && args[:origin] == "*"
+
+    super
+  end
+end
+Capybara::Selenium::Driver::ChromeDriver.prepend(ChromeResetWithoutWildcardOrigin)
 
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # Headless Chromium at an iPhone-sized viewport (Chromium + chromedriver are
