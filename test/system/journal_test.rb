@@ -77,7 +77,7 @@ class JournalTest < ApplicationSystemTestCase
     sign_in_as(user)
     click_on "Previous day"
 
-    assert_text "No page for this day."
+    assert_text "You didn't write on this day."
     click_on "Start a page"
     assert_selector "[data-testid=day-page]"
     assert user.entries.exists?(date: user.today - 1)

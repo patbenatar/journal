@@ -46,60 +46,63 @@ export function SettingsScreen({ me, onMeChange }: { me: Me; onMeChange: (me: Me
     (templates ?? []).filter((t) => t.kind === kind)
 
   return (
-    <div className="app-shell app-gutter pb-32">
-      <ScreenHeader eyebrow={<span>Journal</span>} title="Settings" />
+    <div className="relative">
+      <div className="horizon" aria-hidden />
+      <div className="app-shell app-gutter relative pb-40">
+      <ScreenHeader kicker="Make it yours" title="Settings" />
 
       <Section
-        title="Every day"
-        hint="These prompts appear on every page, word for word."
+        first
+        title="Questions for every day"
+        hint="These appear on every page, just as you write them."
       >
         <TemplateList
           items={section("fixed")}
-          placeholder="e.g. What am I grateful for today?"
+          placeholder="For example: What am I grateful for today?"
           focusId={focusId}
           onBody={setBody}
           onMove={move}
           onRemove={remove}
           testId="fixed-templates"
         />
-        <AddRow label="Add a daily prompt" onClick={() => add("fixed")} testId="add-fixed" />
+        <AddRow label="Add a question" onClick={() => add("fixed")} testId="add-fixed" />
       </Section>
 
       <Section
-        title={<span className="inline-flex items-center gap-1.5">Fresh each day <Sparkle className="size-3.5 text-ai" /></span>}
-        hint="Each day, a new prompt is written for each of these. Describe what you'd like it to be about."
+        title={<span className="inline-flex items-center gap-2">Fresh questions <Sparkle className="size-3 text-dusk" /></span>}
+        hint="Each morning, a new question is written for each of these. Describe what you'd like it to explore."
       >
         <TemplateList
           items={section("random")}
-          placeholder="e.g. Something that helps me notice how I'm handling stress at work"
+          placeholder="For example: noticing how I'm handling stress at work"
           focusId={focusId}
           onBody={setBody}
           onMove={move}
           onRemove={remove}
           testId="random-templates"
         />
-        <AddRow label="Add a fresh prompt" onClick={() => add("random")} testId="add-random" />
+        <AddRow label="Add a fresh question" onClick={() => add("random")} testId="add-random" />
         {!me.ai_configured && (
-          <p className="mt-2 px-1 text-xs text-warn">AI isn't set up on the server yet, so fresh prompts come from a built-in list.</p>
+          <p className="mt-2 px-1 text-[13px] text-soft">Fresh questions are coming from a built-in list until AI is set up on the server.</p>
         )}
       </Section>
 
-      <p className="mt-3 px-1 text-xs text-muted">
-        Changes apply to new pages. Today's page keeps its prompts — use “Add a prompt” there for extras.
+      <p className="mt-4 px-1 text-[13px] leading-relaxed text-soft">
+        Changes start with your next new page. To add something to today, use “Add your own question” on today's page.
       </p>
 
       <AboutYou me={me} onMeChange={onMeChange} />
 
       <Section title="Account">
-        <div className="card divide-y divide-line">
-          <div className="px-4 py-3 text-[15px]">
-            <div className="text-xs text-muted">Signed in as</div>
+        <div className="group-surface divide-y divide-line">
+          <div className="px-5 py-4 text-[15px]">
+            <div className="text-[13px] text-soft">Signed in as</div>
             <div className="truncate">{me.email}</div>
           </div>
-          <a href="/users/edit" className="block px-4 py-3 text-[15px] text-accent">Change email or password</a>
+          <a href="/users/edit" className="block px-5 py-4 text-[15px] text-sage">Change email or password</a>
           <button
             type="button"
-            className="block w-full px-4 py-3 text-left text-[15px] text-red-600 dark:text-red-400"
+            className="block w-full px-5 py-4 text-left text-[15px] text-rose"
             onClick={async () => {
               await fetch("/users/sign_out", {
                 method: "DELETE",
@@ -113,6 +116,7 @@ export function SettingsScreen({ me, onMeChange }: { me: Me; onMeChange: (me: Me
           </button>
         </div>
       </Section>
+      </div>
     </div>
   )
 }
@@ -144,9 +148,9 @@ function AboutYou({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) 
   return (
     <Section
       title="About you"
-      hint="Private context that shapes your fresh prompts: what you're working through, what you want to focus on."
+      hint="A private note about what you're working through. It shapes your fresh questions and is never shown anywhere else."
     >
-      <div className="card px-4 py-3">
+      <div className="group-surface px-5 py-4">
         <AutoTextarea
           value={context}
           onChange={setContext}
@@ -154,19 +158,19 @@ function AboutYou({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) 
           placeholder="e.g. I'm working on boundaries with my manager, sleeping badly, and trying to be more present with my kids."
           aria-label="About you"
           data-testid="personal-context"
-          className="writing text-[16px]"
+          className="writing text-[17px]"
         />
       </div>
-      <div className="mt-2 rounded-2xl bg-ai-soft px-4 py-3 text-[13px] leading-relaxed text-ink">
-        <p className="font-semibold">Bring over what ChatGPT knows</p>
-        <p className="mt-1 text-muted">Ask ChatGPT this, then paste its answer above. Refresh it every week or two.</p>
-        <p className="mt-2 font-serif italic">“{CHATGPT_ASK}”</p>
-        <button type="button" onClick={copyAsk} className="btn-quiet -ml-3 mt-1 text-ai">{copied ? "Copied" : "Copy question"}</button>
+      <div className="mt-3 rounded-[22px] bg-dusk-wash px-5 py-4 text-[14px] leading-relaxed text-ink">
+        <p className="font-normal">Bring over what ChatGPT knows</p>
+        <p className="mt-1 text-soft">Ask ChatGPT this, then paste its answer above. Refresh it every week or two.</p>
+        <p className="mt-3 font-serif italic">“{CHATGPT_ASK}”</p>
+        <button type="button" onClick={copyAsk} className="btn-quiet mt-1 -ml-3 text-dusk active:bg-dusk/10">{copied ? "Copied" : "Copy question"}</button>
       </div>
-      <label className="card mt-2 flex items-center justify-between gap-4 px-4 py-3">
+      <label className="group-surface mt-3 flex items-center justify-between gap-4 px-5 py-4">
         <span className="text-[15px]">
           Use my recent pages too
-          <span className="block text-xs text-muted">Your last two weeks of writing is sent along when prompts are written.</span>
+          <span className="mt-0.5 block text-[13px] text-soft">Your last two weeks of writing helps shape new questions.</span>
         </span>
         <input
           type="checkbox"
@@ -176,18 +180,18 @@ function AboutYou({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) 
           className="peer sr-only"
           data-testid="use-recent"
         />
-        <span aria-hidden className="relative h-7 w-12 shrink-0 rounded-full bg-line transition peer-checked:bg-ok after:absolute after:top-0.5 after:left-0.5 after:size-6 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" />
+        <span aria-hidden className="relative h-7 w-12 shrink-0 rounded-full bg-line transition peer-checked:bg-sage after:absolute after:top-0.5 after:left-0.5 after:size-6 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" />
       </label>
     </Section>
   )
 }
 
-function Section({ title, hint, children }: { title: React.ReactNode; hint?: string; children: React.ReactNode }) {
+function Section({ title, hint, first, children }: { title: React.ReactNode; hint?: string; first?: boolean; children: React.ReactNode }) {
   return (
-    <section className="mt-6">
-      <h2 className="px-1 text-xs font-semibold tracking-wider text-muted uppercase">{title}</h2>
-      {hint && <p className="mt-1 mb-2 px-1 text-[13px] text-muted">{hint}</p>}
-      {!hint && <div className="mb-2" />}
+    <section className={first ? "" : "mt-14"}>
+      <h2 className="px-1 font-serif text-[21px] font-normal text-ink">{title}</h2>
+      {hint && <p className="mt-1.5 mb-4 px-1 text-[14px] leading-relaxed text-soft">{hint}</p>}
+      {!hint && <div className="mb-4" />}
       {children}
     </section>
   )
@@ -204,7 +208,7 @@ function TemplateList(props: {
 }) {
   if (props.items.length === 0) return <div data-testid={props.testId} />
   return (
-    <ul className="card divide-y divide-line" data-testid={props.testId}>
+    <ul className="group-surface divide-y divide-line" data-testid={props.testId}>
       {props.items.map((t, i) => (
         <TemplateRow
           key={t.id}
@@ -237,7 +241,7 @@ function TemplateRow({ template, first, last, placeholder, focusId, onBody, onMo
   }, [focusId, template.id])
 
   return (
-    <li className="flex items-start gap-1 py-2.5 pr-1.5 pl-4" data-testid="template-row">
+    <li className="flex items-start gap-1 py-3 pr-2 pl-5" data-testid="template-row">
       <AutoTextarea
         ref={ref}
         value={template.body}
@@ -245,12 +249,12 @@ function TemplateRow({ template, first, last, placeholder, focusId, onBody, onMo
         minRows={1}
         placeholder={placeholder}
         aria-label={template.kind === "fixed" ? "Daily prompt" : "Fresh prompt instructions"}
-        className="writing flex-1 py-1 text-[16px] leading-snug"
+        className="writing flex-1 py-1 text-[17px] leading-snug"
       />
-      <div className="flex shrink-0 items-center text-faint">
-        <button type="button" aria-label="Move up" disabled={first} onClick={() => onMove(template, -1)} className="rounded-full p-1.5 disabled:opacity-30 active:bg-line/60"><ChevronUp /></button>
-        <button type="button" aria-label="Move down" disabled={last} onClick={() => onMove(template, 1)} className="rounded-full p-1.5 disabled:opacity-30 active:bg-line/60"><ChevronDown /></button>
-        <button type="button" aria-label="Remove" onClick={() => onRemove(template)} className="rounded-full p-1.5 active:bg-line/60"><Trash /></button>
+      <div className="flex shrink-0 items-center text-soft/70">
+        <button type="button" aria-label="Move up" disabled={first} onClick={() => onMove(template, -1)} className="rounded-full p-1.5 disabled:opacity-25 active:bg-sage-wash"><ChevronUp /></button>
+        <button type="button" aria-label="Move down" disabled={last} onClick={() => onMove(template, 1)} className="rounded-full p-1.5 disabled:opacity-25 active:bg-sage-wash"><ChevronDown /></button>
+        <button type="button" aria-label="Remove" onClick={() => onRemove(template)} className="rounded-full p-1.5 active:bg-sage-wash"><Trash /></button>
       </div>
     </li>
   )
@@ -258,7 +262,7 @@ function TemplateRow({ template, first, last, placeholder, focusId, onBody, onMo
 
 function AddRow({ label, onClick, testId }: { label: string; onClick: () => void; testId: string }) {
   return (
-    <button type="button" onClick={onClick} data-testid={testId} className="btn-quiet mt-1.5 text-accent">
+    <button type="button" onClick={onClick} data-testid={testId} className="btn-quiet mt-2 -ml-1">
       <Plus className="size-4" /> {label}
     </button>
   )

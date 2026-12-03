@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { api, ApiError, type Entry, type EntryPrompt } from "../lib/api"
 import { addDays, monthDay, relativeLabel, todayIso, weekday } from "../lib/dates"
+import { greeting } from "../lib/timeOfDay"
 import { dayPath, navigate } from "../lib/router"
 import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
@@ -98,74 +99,75 @@ export function DayScreen({ date }: { date: string }) {
   const prev = addDays(date, -1)
   const next = addDays(date, 1)
   const goTo = (d: string) => navigate(d === today ? "/" : dayPath(d))
+  const kicker = date === today ? greeting() : relativeLabel(date) ?? "Looking back"
 
   return (
-    <div className="app-shell app-gutter pb-32">
-      <ScreenHeader
-        eyebrow={<span>{relativeLabel(date) ? `${relativeLabel(date)} · ${weekday(date)}` : weekday(date)}</span>}
-        title={<span data-testid="day-title">{monthDay(date)}</span>}
-        right={
-          <>
-            <button type="button" aria-label="Previous day" onClick={() => goTo(prev)} className="rounded-full p-2 text-muted active:bg-line/60">
-              <ChevronLeft />
-            </button>
-            <button
-              type="button"
-              aria-label="Next day"
-              onClick={() => goTo(next)}
-              disabled={next > today}
-              className="rounded-full p-2 text-muted active:bg-line/60 disabled:opacity-30"
-            >
-              <ChevronRight />
-            </button>
-          </>
-        }
-      />
+    <div className="relative">
+      <div className="horizon" aria-hidden />
+      <div className="app-shell app-gutter relative pb-40">
+        <ScreenHeader
+          kicker={kicker}
+          title={<span data-testid="day-title">{weekday(date)}, {monthDay(date)}</span>}
+          right={
+            <>
+              <button type="button" aria-label="Previous day" onClick={() => goTo(prev)} className="rounded-full p-2.5 text-soft active:bg-sage-wash">
+                <ChevronLeft />
+              </button>
+              <button
+                type="button"
+                aria-label="Next day"
+                onClick={() => goTo(next)}
+                disabled={next > today}
+                className="rounded-full p-2.5 text-soft active:bg-sage-wash disabled:opacity-25"
+              >
+                <ChevronRight />
+              </button>
+            </>
+          }
+        />
 
-      {date !== today && !isFuture && (
-        <button type="button" onClick={() => navigate("/")} className="btn-quiet -ml-3 mb-2 text-accent">
-          Back to today
-        </button>
-      )}
-
-      {isFuture ? (
-        <Empty title="This day hasn't happened yet." action={{ label: "Go to today", onClick: () => navigate("/") }} />
-      ) : state.kind === "loading" ? (
-        <PageSkeleton />
-      ) : state.kind === "error" ? (
-        <Empty title="Couldn't load this page." action={{ label: "Try again", onClick: load }} />
-      ) : state.kind === "missing" ? (
-        <Empty title="No page for this day." body="Start one to write about it now." action={{ label: "Start a page", onClick: startPage }} />
-      ) : (
-        <div className="mt-2 space-y-3" data-testid="day-page">
-          {state.entry.prompts.map((p) => (
-            <PromptCard
-              key={p.id}
-              prompt={p}
-              autoFocus={focusId === p.id}
-              onRemove={() => removePrompt(p)}
-              onRegenerate={() => regenerate(p)}
-            />
-          ))}
-
-          <button
-            type="button"
-            onClick={addPrompt}
-            data-testid="add-prompt"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-line py-3.5 text-[15px] font-medium text-muted active:bg-line/40"
-          >
-            <Plus /> Add a prompt
+        {date !== today && !isFuture && (
+          <button type="button" onClick={() => navigate("/")} className="btn-quiet -mt-5 mb-6 -ml-3">
+            Return to today
           </button>
+        )}
 
-          <NotesCard date={date} initial={state.entry.notes} />
-        </div>
-      )}
+        {isFuture ? (
+          <Empty title="This day hasn't arrived yet." action={{ label: "Return to today", onClick: () => navigate("/") }} />
+        ) : state.kind === "loading" ? (
+          <PageSkeleton />
+        ) : state.kind === "error" ? (
+          <Empty title="This page didn't load." body="Check your connection, then try again." action={{ label: "Try again", onClick: load }} />
+        ) : state.kind === "missing" ? (
+          <Empty title="You didn't write on this day." body="You can still start a page for it now." action={{ label: "Start a page", onClick: startPage }} />
+        ) : (
+          <div className="space-y-14 animate-[settle_500ms_ease-out]" data-testid="day-page">
+            {state.entry.prompts.map((p) => (
+              <PromptCard
+                key={p.id}
+                prompt={p}
+                isToday={date === today}
+                autoFocus={focusId === p.id}
+                onRemove={() => removePrompt(p)}
+                onRegenerate={() => regenerate(p)}
+              />
+            ))}
+
+            <button type="button" onClick={addPrompt} data-testid="add-prompt" className="btn-quiet -mt-6 -ml-3">
+              <Plus className="size-4" /> Add your own question
+            </button>
+
+            <NotesCard date={date} initial={state.entry.notes} />
+          </div>
+        )}
+      </div>
     </div>
   )
 }
 
-function PromptCard({ prompt, autoFocus, onRemove, onRegenerate }: {
+function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
   prompt: EntryPrompt
+  isToday: boolean
   autoFocus: boolean
   onRemove: () => void
   onRegenerate: () => void
@@ -193,36 +195,38 @@ function PromptCard({ prompt, autoFocus, onRemove, onRegenerate }: {
   }
   const actions: SheetAction[] = []
   if (prompt.kind === "random" && prompt.status !== "pending") {
-    actions.push({ label: "Give me a different prompt", onSelect: onRegenerate, testId: "regenerate-prompt" })
+    actions.push({ label: "Ask for a different question", onSelect: onRegenerate, testId: "regenerate-prompt" })
   }
   actions.push({
-    label: "Remove from this page",
+    label: isToday ? "Remove from today's page" : "Remove from this page",
     destructive: true,
     testId: "remove-prompt",
-    onSelect: confirmIfAnswered("Remove this prompt and what you wrote?", onRemove),
+    onSelect: confirmIfAnswered("Remove this question and what you wrote?", onRemove),
   })
 
-  const label = prompt.kind === "random" ? (
-    <span className="inline-flex items-center gap-1 text-ai"><Sparkle /> Fresh today</span>
+  const note = prompt.kind === "random" ? (
+    <span className="inline-flex items-center gap-2 text-dusk">
+      <Sparkle className="size-3" /> Written for you today
+    </span>
   ) : prompt.kind === "custom" ? (
-    <span className="text-muted">Added</span>
+    <span className="text-soft">Your question</span>
   ) : null
 
   return (
-    <article className="card px-4 pt-3.5 pb-3" data-testid="prompt-card" data-kind={prompt.kind}>
+    <section data-testid="prompt-card" data-kind={prompt.kind}>
+      {note && <p className="mb-2 text-[13px]">{note}</p>}
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {label && <p className="mb-1 text-[11px] font-semibold tracking-wider uppercase">{label}</p>}
           {prompt.status === "pending" ? (
             <div aria-busy="true" data-testid="prompt-pending">
-              <div className="shimmer mt-1 h-4 w-11/12 rounded" />
-              <div className="shimmer mt-2 h-4 w-2/3 rounded" />
-              <p className="mt-2 text-[13px] text-muted">Writing a prompt for you…</p>
+              <div className="shimmer mt-1.5 h-4 w-11/12 rounded-full" />
+              <div className="shimmer mt-3 h-4 w-2/3 rounded-full" />
+              <p className="mt-3 text-[14px] text-soft">Finding a question for you…</p>
             </div>
           ) : prompt.status === "failed" ? (
             <div data-testid="prompt-failed">
-              <p className="text-[15px] text-muted">Couldn't come up with a prompt this time.</p>
-              <button type="button" onClick={onRegenerate} className="btn-quiet -ml-3 mt-1 text-accent">
+              <p className="font-serif text-[18px] text-soft">No question came through this time.</p>
+              <button type="button" onClick={onRegenerate} className="btn-quiet mt-1 -ml-3">
                 <Refresh /> Try again
               </button>
             </div>
@@ -232,33 +236,32 @@ function PromptCard({ prompt, autoFocus, onRemove, onRegenerate }: {
               value={body}
               onChange={setBody}
               minRows={1}
-              placeholder="What do you want to write about?"
+              placeholder="What would you like to reflect on?"
               aria-label="Prompt"
-              className="writing text-[19px] leading-snug font-semibold"
+              className="writing text-[21px] leading-snug text-soft"
             />
           ) : (
-            <h2 className="font-serif text-[19px] leading-snug font-semibold text-ink" data-testid="prompt-body">{prompt.body}</h2>
+            <h2 className="font-serif text-[21px] leading-snug font-normal text-soft" data-testid="prompt-body">{prompt.body}</h2>
           )}
         </div>
-        <button type="button" aria-label="Prompt options" onClick={() => setMenuOpen(true)} className="-mt-1 -mr-2 rounded-full p-2 text-faint active:bg-line/60">
+        <button type="button" aria-label="Prompt options" onClick={() => setMenuOpen(true)} className="-mt-1 -mr-2.5 rounded-full p-2.5 text-soft/70 active:bg-sage-wash">
           <Dots />
         </button>
       </div>
 
       {prompt.status === "ready" && (
-        <div className="mt-2.5 border-t border-line/70 pt-2.5">
-          <AutoTextarea
-            value={response}
-            onChange={setResponse}
-            placeholder="Write here…"
-            aria-label={`Response to: ${prompt.body || "your prompt"}`}
-            data-testid="prompt-response"
-          />
-        </div>
+        <AutoTextarea
+          value={response}
+          onChange={setResponse}
+          placeholder="Write whatever comes…"
+          aria-label={`Response to: ${prompt.body || "your prompt"}`}
+          data-testid="prompt-response"
+          className="writing mt-4"
+        />
       )}
 
       <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} actions={actions} />
-    </article>
+    </section>
   )
 }
 
@@ -267,13 +270,14 @@ function NotesCard({ date, initial }: { date: string; initial: string }) {
   useAutosave(`notes-${date}`, notes, (v, { keepalive }) => api.patch(`/api/entries/${date}`, { entry: { notes: v } }, { keepalive }))
 
   return (
-    <section className="card px-4 pt-3.5 pb-4" data-testid="notes-card">
-      <h2 className="mb-2 text-[11px] font-semibold tracking-wider text-muted uppercase">General thoughts</h2>
+    <section data-testid="notes-card">
+      <h2 className="font-serif text-[21px] leading-snug font-normal text-soft">Anything else on your mind?</h2>
       <AutoTextarea
         value={notes}
         onChange={setNotes}
-        minRows={5}
-        placeholder="Anything else on your mind today…"
+        minRows={4}
+        className="writing mt-4"
+        placeholder="Write freely…"
         aria-label="General thoughts"
         data-testid="notes"
       />
@@ -283,11 +287,11 @@ function NotesCard({ date, initial }: { date: string; initial: string }) {
 
 function Empty({ title, body, action }: { title: string; body?: string; action?: { label: string; onClick: () => void } }) {
   return (
-    <div className="mt-16 text-center">
-      <p className="font-serif text-xl text-ink">{title}</p>
-      {body && <p className="mt-1 text-[15px] text-muted">{body}</p>}
+    <div className="mt-10">
+      <p className="font-serif text-[22px] font-light text-ink">{title}</p>
+      {body && <p className="mt-2 text-[15px] text-soft">{body}</p>}
       {action && (
-        <button type="button" onClick={action.onClick} className="btn-primary mt-6 w-auto px-6">
+        <button type="button" onClick={action.onClick} className="btn-primary mt-8 w-auto px-7">
           {action.label}
         </button>
       )}
@@ -297,11 +301,12 @@ function Empty({ title, body, action }: { title: string; body?: string; action?:
 
 function PageSkeleton() {
   return (
-    <div className="mt-2 space-y-3" aria-busy="true">
+    <div className="space-y-14" aria-busy="true">
       {[0, 1, 2].map((i) => (
-        <div key={i} className="card px-4 py-4">
-          <div className="shimmer h-4 w-3/4 rounded" />
-          <div className="shimmer mt-4 h-12 w-full rounded" />
+        <div key={i}>
+          <div className="shimmer h-4 w-3/4 rounded-full" />
+          <div className="shimmer mt-5 h-3 w-full rounded-full opacity-60" />
+          <div className="shimmer mt-3 h-3 w-5/6 rounded-full opacity-60" />
         </div>
       ))}
     </div>

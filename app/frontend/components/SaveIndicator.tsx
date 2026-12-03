@@ -1,24 +1,41 @@
+import { useEffect, useState } from "react"
 import { useSaveStatus } from "../lib/saveStatus"
 import { Check } from "./Icons"
 
-// The "no save button" reassurance: Saving… → Saved ✓, or a retry warning.
+// The "no save button" reassurance. It floats quietly in the top corner:
+// "Saving" while typing, "Saved" with a check, then dims so it never nags.
+// A failed save stays visible until it goes through.
 export function SaveIndicator() {
   const status = useSaveStatus()
-  if (status === "idle") return <span data-testid="save-status" data-status="idle" />
+  const [dim, setDim] = useState(false)
 
-  const label = status === "saving" ? "Saving…" : status === "saved" ? "Saved" : "Not saved — retrying"
-  const tone = status === "error" ? "text-warn" : status === "saved" ? "text-ok" : "text-muted"
+  useEffect(() => {
+    setDim(false)
+    if (status !== "saved") return
+    const t = window.setTimeout(() => setDim(true), 2200)
+    return () => window.clearTimeout(t)
+  }, [status])
+
+  if (status === "idle") return <span data-testid="save-status" data-status="idle" className="hidden" />
+
+  const label = status === "saving" ? "Saving" : status === "saved" ? "Saved" : "Not saved yet, retrying"
   return (
-    <span
-      data-testid="save-status"
-      data-status={status}
-      role="status"
-      aria-live="polite"
-      className={`inline-flex items-center gap-1 text-xs font-medium transition-colors ${tone}`}
-    >
-      {status === "saved" && <Check />}
-      {status === "saving" && <span className="size-1.5 animate-pulse rounded-full bg-current" />}
-      {label}
-    </span>
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-30">
+      <div className="app-shell app-gutter safe-top flex justify-end">
+        <span
+          data-testid="save-status"
+          data-status={status}
+          role="status"
+          aria-live="polite"
+          className={`mt-3 inline-flex items-center gap-1.5 rounded-full bg-base/80 px-3 py-1 text-[13px] backdrop-blur transition-opacity duration-700 ${
+            status === "error" ? "text-rose" : "text-soft"
+          } ${dim ? "opacity-45" : "opacity-100"}`}
+        >
+          {status === "saved" && <Check className="size-3.5 text-sage" />}
+          {status === "saving" && <span className="size-1.5 animate-pulse rounded-full bg-sage/70" />}
+          {label}
+        </span>
+      </div>
+    </div>
   )
 }

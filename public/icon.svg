@@ -1,13 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#b4532a"/>
-  <g transform="translate(256 262) rotate(-6)">
-    <rect x="-130" y="-160" width="260" height="320" rx="22" fill="#f5f0e8"/>
-    <g stroke="#d9cbb8" stroke-width="12" stroke-linecap="round">
-      <line x1="-86" y1="-70" x2="86" y2="-70"/>
-      <line x1="-86" y1="-18" x2="86" y2="-18"/>
-      <line x1="-86" y1="34" x2="86" y2="34"/>
-      <line x1="-86" y1="86" x2="30" y2="86"/>
-    </g>
-    <path d="M70 -160 h40 v92 l-20 -16 l-20 16 Z" fill="#6a5aa8"/>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fb0a8"/>
+      <stop offset="0.58" stop-color="#5f8a81"/>
+      <stop offset="1" stop-color="#4a736b"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <circle cx="256" cy="276" r="92" fill="#eef3f0" opacity="0.95"/>
+  <rect x="0" y="276" width="512" height="236" fill="#4a736b"/>
+  <g stroke="#dfe9e5" stroke-linecap="round" fill="none">
+    <line x1="150" y1="276" x2="362" y2="276" stroke-width="10" opacity="0.9"/>
+    <line x1="196" y1="318" x2="316" y2="318" stroke-width="9" opacity="0.55"/>
+    <line x1="228" y1="356" x2="284" y2="356" stroke-width="8" opacity="0.35"/>
   </g>
 </svg>

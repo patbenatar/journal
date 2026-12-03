@@ -10,10 +10,10 @@ export function TabBar() {
 
   return (
     <nav
-      className={`fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/90 backdrop-blur-xl transition-transform duration-200 ${typing ? "translate-y-full" : ""}`}
+      className={`fixed inset-x-0 bottom-0 z-20 bg-base/85 backdrop-blur-xl transition-transform duration-300 ease-out ${typing ? "translate-y-full" : ""}`}
       aria-label="Main"
     >
-      <div className="app-shell safe-bottom grid grid-cols-3">
+      <div className="app-shell safe-bottom grid grid-cols-3 px-6 pt-1.5 pb-1">
         <Tab label="Today" active={active === "today"} onClick={() => navigate("/")} icon={<PenIcon />} />
         <Tab label="Past" active={active === "history"} onClick={() => navigate("/history")} icon={<BookIcon />} />
         <Tab label="Settings" active={active === "settings"} onClick={() => navigate("/settings")} icon={<SlidersIcon />} />
@@ -28,7 +28,9 @@ function Tab({ label, active, onClick, icon }: { label: string; active: boolean;
       type="button"
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className={`flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium ${active ? "text-accent" : "text-muted"}`}
+      className={`mx-auto flex flex-col items-center gap-1 rounded-2xl px-5 py-1.5 text-[12px] transition-colors ${
+        active ? "bg-sage-wash text-sage" : "text-soft"
+      }`}
     >
       {icon}
       {label}

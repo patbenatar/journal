@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-title" content="Journal">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="application-name" content="Journal">
-<meta name="theme-color" content="#f5f0e8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#edf1ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11181a" media="(prefers-color-scheme: dark)">
 <meta name="format-detection" content="telephone=no">
 <%= csrf_meta_tags %>
 <%= csp_meta_tag %>
@@ -16,4 +16,10 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/lexend-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<%# Time of day for the horizon glow, set before first paint (see app/frontend/lib/timeOfDay.ts). %>
+<script>
+  (function () { var h = new Date().getHours(); document.documentElement.dataset.time = h >= 5 && h < 10 ? "dawn" : h >= 10 && h < 17 ? "day" : h >= 17 && h < 21 ? "dusk" : "night" })()
+</script>
 <%= stylesheet_link_tag :app %>

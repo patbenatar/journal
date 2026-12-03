@@ -1,7 +1,7 @@
 <% content_for :heading, "Reset password" %>
-<% content_for :subheading, "We'll email you a link to choose a new one." %>
+<% content_for :subheading, "Enter your email and we'll send you a link to choose a new one." %>
 
-<%= form_for(resource, as: resource_name, url: password_path(resource_name), html: { method: :post, class: "space-y-4" }) do |f| %>
+<%= form_for(resource, as: resource_name, url: password_path(resource_name), html: { method: :post, class: "space-y-5" }) do |f| %>
   <%= render "devise/shared/error_messages", resource: resource %>
   <div>
     <%= f.label :email, class: "field-label" %>

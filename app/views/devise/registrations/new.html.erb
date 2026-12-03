@@ -1,7 +1,7 @@
 <% content_for :heading, "Start your journal" %>
-<% content_for :subheading, "Daily pages with your own prompts, plus a few fresh ones." %>
+<% content_for :subheading, "A few questions each day: some you choose, some written fresh for you. Everything stays private." %>
 
-<%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { class: "space-y-4" }) do |f| %>
+<%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { class: "space-y-5" }) do |f| %>
   <%= render "devise/shared/error_messages", resource: resource %>
   <div>
     <%= f.label :email, class: "field-label" %>
@@ -9,7 +9,7 @@
   </div>
   <div>
     <%= f.label :password, class: "field-label" %>
-    <%= f.password_field :password, autocomplete: "new-password", class: "field-input", placeholder: "#{@minimum_password_length} characters minimum" %>
+    <%= f.password_field :password, autocomplete: "new-password", class: "field-input", placeholder: "At least #{@minimum_password_length} characters" %>
   </div>
   <div>
     <%= f.label :password_confirmation, class: "field-label" %>

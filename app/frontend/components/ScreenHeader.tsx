@@ -1,19 +1,16 @@
 import type { ReactNode } from "react"
-import { SaveIndicator } from "./SaveIndicator"
 
-// iOS-style large title with the save indicator tucked in the top line.
-export function ScreenHeader({ eyebrow, title, right }: { eyebrow?: ReactNode; title: ReactNode; right?: ReactNode }) {
+// A quiet page heading: a small line of context above a light, book-face title.
+// It scrolls away with the page — no sticky chrome.
+export function ScreenHeader({ kicker, title, right }: { kicker?: ReactNode; title: ReactNode; right?: ReactNode }) {
   return (
-    <header className="safe-top sticky top-0 z-10 -mx-4 bg-paper/85 px-4 backdrop-blur-xl md:-mx-6 md:px-6">
-      <div className="flex items-end justify-between gap-3 pt-4 pb-3">
+    <header className="safe-top relative">
+      <div className="flex items-end justify-between gap-3 pt-14 pb-8">
         <div className="min-w-0">
-          <div className="flex h-5 items-center gap-2 text-xs font-semibold tracking-wider text-muted uppercase">
-            {eyebrow}
-            <span className="normal-case tracking-normal"><SaveIndicator /></span>
-          </div>
-          <h1 className="truncate font-serif text-[32px] leading-tight text-ink">{title}</h1>
+          {kicker && <p className="mb-1.5 text-[15px] text-soft">{kicker}</p>}
+          <h1 className="font-serif text-[34px] leading-[1.15] font-light tracking-[-0.01em] text-ink">{title}</h1>
         </div>
-        {right && <div className="flex shrink-0 items-center gap-1 pb-1">{right}</div>}
+        {right && <div className="flex shrink-0 items-center gap-0.5 pb-1">{right}</div>}
       </div>
     </header>
   )

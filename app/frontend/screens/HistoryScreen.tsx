@@ -46,67 +46,76 @@ export function HistoryScreen() {
   }
 
   return (
-    <div className="app-shell app-gutter pb-32">
-      <ScreenHeader
-        eyebrow={<span>Journal</span>}
-        title="Past pages"
-        right={
-          <label className="btn-quiet relative text-accent">
-            Go to date
-            <input
-              ref={datePicker}
-              type="date"
-              max={today}
-              aria-label="Go to date"
-              className="absolute inset-0 opacity-0"
-              onChange={(e) => e.target.value && open(e.target.value)}
-            />
-          </label>
-        }
-      />
+    <div className="relative">
+      <div className="horizon" aria-hidden />
+      <div className="app-shell app-gutter relative pb-40">
+        <ScreenHeader
+          kicker="Your pages"
+          title="Looking back"
+          right={
+            <label className="btn-quiet relative">
+              Go to a date
+              <input
+                ref={datePicker}
+                type="date"
+                max={today}
+                aria-label="Go to date"
+                className="absolute inset-0 opacity-0"
+                onChange={(e) => e.target.value && open(e.target.value)}
+              />
+            </label>
+          }
+        />
 
-      {error && <p className="mt-10 text-center text-muted">Couldn't load your pages.</p>}
-      {entries === null && !error && <p className="mt-10 text-center text-muted">Loading…</p>}
-      {entries?.length === 0 && (
-        <div className="mt-16 text-center">
-          <p className="font-serif text-xl">Nothing here yet.</p>
-          <p className="mt-1 text-[15px] text-muted">Your pages will collect here, day by day.</p>
+        {error && <p className="text-soft">Your pages didn't load. Check your connection, then reopen this tab.</p>}
+        {entries === null && !error && <p className="text-soft">Gathering your pages…</p>}
+        {entries?.length === 0 && (
+          <div>
+            <p className="font-serif text-[22px] font-light">Nothing here yet.</p>
+            <p className="mt-2 text-[15px] text-soft">Each day you write will gather here.</p>
+          </div>
+        )}
+
+        <div className="space-y-10">
+          {groups.map((g) => (
+            <section key={g.month}>
+              <h2 className="mb-3 px-1 font-serif text-[17px] text-soft">{g.month}</h2>
+              <ul className="group-surface divide-y divide-line overflow-hidden">
+                {g.items.map((e) => (
+                  <li key={e.date}>
+                    <button type="button" onClick={() => open(e.date)} className="flex w-full gap-5 px-5 py-4 text-left active:bg-sage-wash" data-testid="history-row">
+                      <div className="w-9 shrink-0 pt-0.5 text-center">
+                        <div className="font-serif text-[26px] leading-none font-light text-ink">{parseIso(e.date).getDate()}</div>
+                        <div className="mt-1.5 text-[12px] text-soft">
+                          {parseIso(e.date).toLocaleDateString(undefined, { weekday: "short" })}
+                        </div>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className={`line-clamp-2 font-serif text-[16px] leading-relaxed ${e.excerpt ? "text-ink" : "text-faint italic"}`}>
+                          {e.excerpt || "Nothing written yet"}
+                        </p>
+                        <p className="mt-1.5 text-[13px] text-soft">{summaryLine(e)}</p>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
-      )}
 
-      {groups.map((g) => (
-        <section key={g.month} className="mt-4">
-          <h2 className="mb-2 px-1 text-xs font-semibold tracking-wider text-muted uppercase">{g.month}</h2>
-          <ul className="card divide-y divide-line overflow-hidden">
-            {g.items.map((e) => (
-              <li key={e.date}>
-                <button type="button" onClick={() => open(e.date)} className="flex w-full gap-4 px-4 py-3.5 text-left active:bg-line/40" data-testid="history-row">
-                  <div className="w-10 shrink-0 text-center">
-                    <div className="font-serif text-2xl leading-none text-ink">{parseIso(e.date).getDate()}</div>
-                    <div className="mt-1 text-[11px] font-medium text-muted uppercase">
-                      {parseIso(e.date).toLocaleDateString(undefined, { weekday: "short" })}
-                    </div>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className={`line-clamp-2 font-serif text-[15px] leading-snug ${e.excerpt ? "text-ink" : "text-faint italic"}`}>
-                      {e.excerpt || "Nothing written yet"}
-                    </p>
-                    <p className="mt-1 text-xs text-muted">
-                      {e.answered}/{e.total} prompts{e.has_notes ? " · thoughts" : ""}{e.words ? ` · ${e.words} words` : ""}
-                    </p>
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-
-      {hasMore && (
-        <button type="button" onClick={loadMore} disabled={loadingMore} className="btn-quiet mx-auto mt-4 flex text-accent">
-          {loadingMore ? "Loading…" : "Show older pages"}
-        </button>
-      )}
+        {hasMore && (
+          <button type="button" onClick={loadMore} disabled={loadingMore} className="btn-quiet mx-auto mt-6 flex">
+            {loadingMore ? "Gathering…" : "Show earlier pages"}
+          </button>
+        )}
+      </div>
     </div>
   )
+}
+
+function summaryLine(e: EntrySummary): string {
+  const parts = [`${e.answered} of ${e.total} answered`]
+  if (e.words) parts.push(`${e.words} ${e.words === 1 ? "word" : "words"}`)
+  return parts.join(", ")
 }

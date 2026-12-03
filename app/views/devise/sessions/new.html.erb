@@ -1,6 +1,6 @@
-<% content_for :subheading, "A few minutes with yourself, every day." %>
+<% content_for :subheading, "A quiet place to check in with yourself." %>
 
-<%= form_for(resource, as: resource_name, url: session_path(resource_name), html: { class: "space-y-4" }) do |f| %>
+<%= form_for(resource, as: resource_name, url: session_path(resource_name), html: { class: "space-y-5" }) do |f| %>
   <div>
     <%= f.label :email, class: "field-label" %>
     <%= f.email_field :email, autofocus: true, autocomplete: "email", class: "field-input" %>

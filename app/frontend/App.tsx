@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { api, setCsrfToken, type Me } from "./lib/api"
 import { todayIso } from "./lib/dates"
 import { navigate, parse, usePathname } from "./lib/router"
+import { SaveIndicator } from "./components/SaveIndicator"
 import { TabBar } from "./components/TabBar"
 import { DayScreen } from "./screens/DayScreen"
 import { HistoryScreen } from "./screens/HistoryScreen"
@@ -33,9 +34,10 @@ export function App() {
 
   if (bootError) {
     return (
-      <div className="app-shell app-gutter safe-top pt-24 text-center">
-        <p className="font-serif text-xl">Couldn't reach your journal.</p>
-        <button type="button" className="btn-primary mt-6 w-auto px-6" onClick={() => window.location.reload()}>Try again</button>
+      <div className="app-shell app-gutter safe-top pt-28">
+        <p className="font-serif text-[22px] font-light">Your journal didn't load.</p>
+        <p className="mt-2 text-[15px] text-soft">Check your connection, then try again.</p>
+        <button type="button" className="btn-primary mt-8 w-auto px-7" onClick={() => window.location.reload()}>Try again</button>
       </div>
     )
   }
@@ -62,6 +64,7 @@ export function App() {
 
   return (
     <>
+      <SaveIndicator />
       {screen}
       <TabBar />
     </>

@@ -87,10 +87,22 @@ keep the `js` service running or `npm run build`).
   (`app/assets/tailwind/application.css`); never add your own `max-w-*` page
   wrapper. Respect safe areas (`.safe-top` / `.safe-bottom`), keep inputs ≥16px
   (iOS zoom), and nothing may overflow horizontally.
-- **Design tokens are CSS variables** (`--paper`, `--ink`, `--accent`, `--ai`, …)
-  exposed as Tailwind colors (`bg-paper`, `text-muted`, …) with a dark-mode set.
-  Use them, not raw palette colors. Serif (`font-serif`) is for the user's
-  writing and prompts; sans for UI chrome.
+- **Calm is the brief ("still water").** It's a mental health app: low arousal,
+  welcoming, never noisy. Palette tokens in `app/assets/tailwind/application.css`
+  (`--base` mist, `--surface`, `--ink`, `--soft`, `--faint`, `--line`, `--sage` the
+  one action color, `--dusk` for AI-written questions, `--rose` for removing),
+  exposed as Tailwind colors (`bg-base`, `text-soft`, `text-sage`, …) with a
+  dark "night lake" set. Keep text at WCAG AA (check new colors).
+  - Type: **Literata** (self-hosted, `public/fonts`) for questions and the user's
+    writing; **Lexend** light for UI. Questions sit in `text-soft`, the user's
+    words in `text-ink`.
+  - The day is one continuous page, not a stack of cards; space separates
+    sections. Grouped settings/history rows use `.group-surface`.
+  - Copy is sentence case and gentle: no all-caps labels, no middle-dot meta
+    strings, no exclamation marks. Errors say what happened and what to do.
+  - The one bold element is the `.horizon` glow, tinted by time of day
+    (`<html data-time>`, `app/frontend/lib/timeOfDay.ts`), breathing slowly.
+    Don't add other ambient motion; respect `prefers-reduced-motion`.
 - **Solid Queue runs inside Puma** (`SOLID_QUEUE_IN_PUMA`, async mode) with its
   tables in the primary database. Recurring jobs: `config/recurring.yml`.
 - **Env vars:** use `ENV["X"].presence || default` — Compose hands containers
