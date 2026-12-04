@@ -100,14 +100,15 @@ keep the `js` service running or `npm run build`).
     writing; **Lexend** light for UI. Questions sit in `text-soft`, the user's
     words in `text-ink`.
   - The day page shows one question at a time. Cards never change order: the
-    open card (`.day-card`) sits in its own place, the cards above it stacked
-    and tucked under its top edge, the ones below stacked beneath it
+    open card (`.day-card`) sits in its own place, floating between a pile of
+    stacked cards above it and one below it
     (`.day-card-stacked`, each showing its first line). Tapping one opens it in
     place, focuses its writing area inside the tap (`flushSync`, so iOS raises
     the keyboard) and scrolls to its top. The icon beside the date opens every card
     at once; the choice is kept per device in localStorage. All cards stay
     mounted under one parent (`DayCards`) so switching never drops typing.
-    Writing areas grow with their content; never an inner scrollbar. Grouped
+    Cards reach halfway into the page gutter (`-mx-3`), since they carry their
+    own padding. Writing areas grow with their content; never an inner scrollbar. Grouped
     settings/history rows use `.group-surface`.
   - Copy is sentence case and gentle: no all-caps labels, no middle-dot meta
     strings, no exclamation marks. Errors say what happened and what to do.

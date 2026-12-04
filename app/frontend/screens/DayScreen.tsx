@@ -253,11 +253,15 @@ function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onAc
   const keys = [...entry.prompts.map(promptKey), NOTES_KEY]
   const active = activeKey && keys.includes(activeKey) ? activeKey : keys[0]
   const modeFor = (key: string): CardMode => (view === "all" ? "all" : key === active ? "open" : "stacked")
+  // The stacked card just above the open one ends its pile in full, leaving
+  // the same gap as below, so the open card floats between the two stacks.
+  const aboveOpen = view === "all" ? null : keys[keys.indexOf(active) - 1]
   const byKey = new Map(entry.prompts.map((p) => [promptKey(p), p]))
 
   return (
     <div data-testid="day-page" data-view={view}>
-      <div className={view === "all" ? "space-y-4" : "flex flex-col"}>
+      {/* Cards reach halfway into the page gutter: they carry their own padding. */}
+      <div className={`-mx-3 md:-mx-4 ${view === "all" ? "space-y-4" : "flex flex-col"}`}>
         {keys.map((key) => {
           const p = byKey.get(key)
           return p ? (
@@ -265,6 +269,7 @@ function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onAc
               key={key}
               prompt={p}
               mode={modeFor(key)}
+              endsPile={key === aboveOpen}
               isToday={isToday}
               autoFocus={focusId === p.id}
               onOpen={() => onOpen(key)}
@@ -278,6 +283,7 @@ function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onAc
               date={date}
               initial={entry.notes}
               mode={modeFor(key)}
+              endsPile={key === aboveOpen}
               onOpen={() => onOpen(key)}
               onActivate={() => onActivate(key)}
             />
@@ -292,17 +298,18 @@ function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onAc
   )
 }
 
-// Cards keep their order. The open card stays in its place: the stacked cards
-// above it tuck under its top edge (each stacked card is overlapped by the
-// next), and the ones below stack beneath it.
+// Cards keep their order. The open card stays in its place, floating between
+// two piles: the stacked cards above it (each overlapped by the next, the last
+// one shown in full) and the ones below it.
 function openCardClass(mode: CardMode) {
   return mode === "open"
     ? "day-card relative mb-5 px-[22px] pt-6 pb-6 motion-safe:animate-[rise_380ms_ease-out]"
     : "day-card px-[22px] pt-[22px] pb-5 motion-safe:animate-[settle_400ms_ease-out]"
 }
 
-function StackedCard({ cardKey, label, answered, onOpen, testId, kind }: {
+function StackedCard({ cardKey, label, answered, endsPile, onOpen, testId, kind }: {
   cardKey: string
+  endsPile?: boolean
   label: string
   answered: boolean
   onOpen: () => void
@@ -310,7 +317,7 @@ function StackedCard({ cardKey, label, answered, onOpen, testId, kind }: {
   kind?: string
 }) {
   return (
-    <button type="button" onClick={onOpen} className="day-card-stacked" data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked">
+    <button type="button" onClick={onOpen} className={`day-card-stacked ${endsPile ? "mb-5" : ""}`} data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked">
       <span
         aria-hidden
         className={`mt-[7px] size-[9px] shrink-0 rounded-full ${answered ? "bg-sage" : "border-[1.5px] border-faint"}`}
@@ -321,9 +328,10 @@ function StackedCard({ cardKey, label, answered, onOpen, testId, kind }: {
   )
 }
 
-function PromptCard({ prompt, mode, isToday, autoFocus, onOpen, onActivate, onRemove, onRegenerate }: {
+function PromptCard({ prompt, mode, endsPile, isToday, autoFocus, onOpen, onActivate, onRemove, onRegenerate }: {
   prompt: EntryPrompt
   mode: CardMode
+  endsPile: boolean
   isToday: boolean
   autoFocus: boolean
   onOpen: () => void
@@ -382,7 +390,7 @@ function PromptCard({ prompt, mode, isToday, autoFocus, onOpen, onActivate, onRe
         : prompt.status === "failed"
           ? "No question came through this time."
           : (prompt.kind === "custom" ? body : prompt.body) || "Your own question"
-    return <StackedCard cardKey={promptKey(prompt)} label={label} answered={!!response.trim()} onOpen={onOpen} testId="prompt-card" kind={prompt.kind} />
+    return <StackedCard cardKey={promptKey(prompt)} endsPile={endsPile} label={label} answered={!!response.trim()} onOpen={onOpen} testId="prompt-card" kind={prompt.kind} />
   }
 
   const questionSize = mode === "open" ? "text-[23px]" : "text-[20px]"
@@ -450,10 +458,11 @@ function PromptCard({ prompt, mode, isToday, autoFocus, onOpen, onActivate, onRe
 
 const NOTES_QUESTION = "Anything else on your mind?"
 
-function NotesCard({ date, initial, mode, onOpen, onActivate }: {
+function NotesCard({ date, initial, mode, endsPile, onOpen, onActivate }: {
   date: string
   initial: string
   mode: CardMode
+  endsPile: boolean
   onOpen: () => void
   onActivate: () => void
 }) {
@@ -461,7 +470,7 @@ function NotesCard({ date, initial, mode, onOpen, onActivate }: {
   useAutosave(`notes-${date}`, notes, (v, { keepalive }) => api.patch(`/api/entries/${date}`, { entry: { notes: v } }, { keepalive }))
 
   if (mode === "stacked") {
-    return <StackedCard cardKey={NOTES_KEY} label={NOTES_QUESTION} answered={!!notes.trim()} onOpen={onOpen} testId="notes-card" />
+    return <StackedCard cardKey={NOTES_KEY} endsPile={endsPile} label={NOTES_QUESTION} answered={!!notes.trim()} onOpen={onOpen} testId="notes-card" />
   }
 
   return (
