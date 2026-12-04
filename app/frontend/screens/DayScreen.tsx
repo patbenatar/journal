@@ -299,8 +299,8 @@ function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onAc
 }
 
 // Cards keep their order. The open card stays in its place, floating between
-// two piles: the stacked cards above it (each overlapped by the next, the last
-// one shown in full) and the ones below it.
+// two piles: the stacked cards above it (each overlapped by the next) and the
+// ones below it. The last card of each pile is only as tall as its one line.
 function openCardClass(mode: CardMode) {
   return mode === "open"
     ? "day-card relative mb-5 px-[22px] pt-6 pb-6 motion-safe:animate-[rise_380ms_ease-out]"
@@ -317,7 +317,7 @@ function StackedCard({ cardKey, label, answered, endsPile, onOpen, testId, kind 
   kind?: string
 }) {
   return (
-    <button type="button" onClick={onOpen} className={`day-card-stacked ${endsPile ? "mb-5" : ""}`} data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked">
+    <button type="button" onClick={onOpen} className={`day-card-stacked ${endsPile ? "mb-5 h-auto pb-[18px]" : ""}`} data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked">
       <span
         aria-hidden
         className={`mt-[7px] size-[9px] shrink-0 rounded-full ${answered ? "bg-sage" : "border-[1.5px] border-faint"}`}

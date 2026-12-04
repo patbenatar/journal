@@ -169,7 +169,7 @@
     box-shadow: 0 1px 2px rgb(39 55 57 / 0.04), 0 12px 32px rgb(39 55 57 / 0.06);
   }
   .day-card-stacked {
-    @apply relative -mb-[50px] flex h-28 w-full items-start gap-3.5 rounded-[22px] border border-line/70 bg-surface px-5 pt-[18px] text-left last:mb-0;
+    @apply relative -mb-[50px] flex h-28 w-full items-start gap-3.5 rounded-[22px] border border-line/70 bg-surface px-5 pt-[18px] text-left last:mb-0 last:h-auto last:pb-[18px];
     box-shadow: 0 -6px 18px rgb(39 55 57 / 0.05);
   }
 
