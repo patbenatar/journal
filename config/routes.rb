@@ -18,17 +18,25 @@ Rails.application.routes.draw do
       post :regenerate, on: :member
     end
 
+    resources :connections, only: [ :destroy ]
+
     resources :prompt_templates, only: [ :index, :create, :update, :destroy ] do
       post :reorder, on: :collection
     end
   end
 
-  # TEMPORARY: ChatGPT MCP feasibility probe (app/controllers/mcp_test_controller.rb).
-  post "mcp-test/:token", to: "mcp_test#rpc"
-  get  "mcp-test/:token", to: "mcp_test#sse_unsupported"
-  get  "mcp-test/:token/calls", to: "mcp_test#calls", defaults: { format: :json }
+  # The ChatGPT connector: an MCP server guarded by OAuth 2.1 (PKCE, CIMD).
+  post "mcp", to: "mcp#create"
+  get  "mcp", to: "mcp#stream"
+  get  ".well-known/oauth-protected-resource(/mcp)", to: "oauth/metadata#protected_resource"
+  get  ".well-known/oauth-authorization-server", to: "oauth/metadata#authorization_server"
+  get  "oauth/authorize", to: "oauth/authorizations#new"
+  post "oauth/authorize", to: "oauth/authorizations#create"
+  post "oauth/token", to: "oauth/tokens#create"
+  post "oauth/revoke", to: "oauth/tokens#revoke"
+  post "oauth/register", to: "oauth/registrations#create"
 
   # Everything else is a client-side route of the React app.
   root "app#show"
-  get "*path", to: "app#show", constraints: ->(req) { req.format.html? && !req.path.start_with?("/api", "/users", "/rails", "/mcp-test") }
+  get "*path", to: "app#show", constraints: ->(req) { req.format.html? && !req.path.start_with?("/api", "/users", "/rails", "/oauth", "/mcp", "/.well-known") }
 end

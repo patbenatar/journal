@@ -1,0 +1,5 @@
+<% content_for :heading, "This connection can't continue" %>
+
+<p class="text-[16px] leading-relaxed text-soft" data-testid="oauth-problem"><%= @problem %></p>
+<p class="mt-4 text-[15px] leading-relaxed text-soft">Go back to ChatGPT and try connecting again. If it keeps happening, remove the app there and add it again.</p>
+<%= link_to "Open your journal", root_path, class: "btn-primary mt-8" %>

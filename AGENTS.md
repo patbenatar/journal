@@ -103,6 +103,11 @@ keep the `js` service running or `npm run build`).
   - The one bold element is the `.horizon` glow, tinted by time of day
     (`<html data-time>`, `app/frontend/lib/timeOfDay.ts`), breathing slowly.
     Don't add other ambient motion; respect `prefers-reduced-motion`.
+- **The ChatGPT connector** is an MCP server at `/mcp` behind the app's own
+  OAuth 2.1 server (`app/controllers/oauth`, `app/services/oauth`,
+  `app/services/mcp/server.rb`). MCP tools call the same services as the UI
+  (`Entries::Open`, `Prompts::Submit`) and must never expose the user's writing.
+  Tests: `test/integration/oauth_mcp_test.rb`.
 - **Solid Queue runs inside Puma** (`SOLID_QUEUE_IN_PUMA`, async mode) with its
   tables in the primary database. Recurring jobs: `config/recurring.yml`.
 - **Env vars:** use `ENV["X"].presence || default` — Compose hands containers
@@ -140,7 +145,7 @@ app/
 ├── jobs/                # GenerateEntryPromptsJob, PrepareDailyEntriesJob
 ├── models/              # User, PromptTemplate, Entry, EntryPrompt
 ├── presenters/          # EntryPresenter (JSON shapes)
-├── services/            # Entries::Open, Prompts::Generate, OpenaiClient
+├── services/            # Entries::Open, Prompts::{Generate,Submit,Fallback}, OpenaiClient, Oauth::ClientLookup, Mcp::Server
 └── views/               # layouts (app shell + auth), styled Devise views
 test/
 ├── integration/api_test.rb

@@ -71,20 +71,28 @@ bridge as phase 2 behind a quick feasibility test.
   the answer; it's sent with every generation request, alongside (opt-in) their
   own recent journal writing. That journal writing is arguably the best signal of
   all, and the app owns it.
-- **Phase 2: MCP bridge** (only if the feasibility test passes):
-  1. *Feasibility test (manual, ~15 min):* in the user's ChatGPT account, check
-     Settings → Apps → Advanced for developer mode; connect any public test MCP
-     server with one write tool; create a one-off scheduled task that calls it;
-     see whether it runs unattended or waits for approval.
-  2. Add `/mcp` (streamable HTTP) + the OAuth endpoints above to Rails.
-  3. Tools: `get_journal_context` (read-only: today's date, the pending fresh-prompt
-     slots and their instructions, recent prompts) and `submit_daily_prompts`
-     (write: fills pending slots with `source: "chatgpt"`); optionally
-     `update_about_me` so ChatGPT can refresh `personal_context` from its memory.
-  4. Per-template generator choice (`openai` | `chatgpt`): ChatGPT slots wait for
-     the scheduled task and fall back to OpenAI if nothing arrives by a cutoff
-     (e.g. 10am local), so a page never stays empty.
-  `entry_prompts.source` already reserves `chatgpt` for this.
+- **Phase 2: MCP bridge — built (Dec 2026).** The feasibility test passed:
+  ChatGPT's custom connector works on the user's account, write tools ran
+  without a confirmation prompt, and scheduled tasks called both tools unattended
+  with memory-personalized questions. What shipped:
+  - `/mcp` (streamable HTTP, JSON responses; `McpController` → `Mcp::Server`),
+    guarded by an OAuth 2.1 authorization server in the app
+    (`app/controllers/oauth`): RFC 9728/8414 discovery, consent screen, PKCE
+    (S256 only), Client ID Metadata Documents (ChatGPT's client_id is
+    `https://chatgpt.com/oauth/client.json`; fetched SSRF-safely by
+    `Oauth::ClientLookup`), dynamic registration as a fallback, rotating
+    refresh tokens, revocation. Tokens are stored as SHA-256 digests.
+  - Tools: `get_todays_questions` (read-only: today's open fresh slots with their
+    instructions, the everyday questions, recent fresh questions; never the
+    user's writing) and `submit_todays_questions` (fills open slots in order via
+    `Prompts::Submit`, `source: "chatgpt"`; answered slots are never touched, so
+    re-runs replace rather than pile up).
+  - Per-user setting `fresh_question_source` (`app` | `chatgpt`). In ChatGPT
+    mode today's fresh slots wait (`pending`, `source: "chatgpt"`) until
+    `User::CHATGPT_DEADLINE_HOUR` (10am local); then `Prompts::Fallback` (hourly
+    job, page loads, switching back) has the app write whatever's missing.
+  - Settings → *Who writes fresh questions* shows setup steps, the connector
+    address, the scheduled-task message, and connected apps with Disconnect.
 
 ## Later
 

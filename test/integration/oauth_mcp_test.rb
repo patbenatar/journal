@@ -1,0 +1,196 @@
+require "test_helper"
+
+# The ChatGPT connector end to end: discovery, consent, PKCE code exchange,
+# refresh rotation, and the MCP tools behind the bearer token.
+class OauthMcpTest < ActionDispatch::IntegrationTest
+  CLIENT_ID = "https://chatgpt.com/oauth/client.json".freeze
+  REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect".freeze
+
+  setup do
+    @user = create_user
+    @verifier = SecureRandom.urlsafe_base64(48)
+    @challenge = Base64.urlsafe_encode64(Digest::SHA256.digest(@verifier), padding: false)
+    stub_request(:get, CLIENT_ID).to_return(
+      status: 200, headers: { "Content-Type" => "application/json" },
+      body: { client_id: CLIENT_ID, client_name: "ChatGPT", redirect_uris: [ REDIRECT ] }.to_json
+    )
+  end
+
+  def with_dns(*addresses)
+    original = Oauth::ClientLookup.resolver
+    Oauth::ClientLookup.resolver = ->(_host) { addresses }
+    yield
+  ensure
+    Oauth::ClientLookup.resolver = original
+  end
+
+  def with_public_dns(&) = with_dns("104.18.32.47", &)
+
+  def authorize_params(**overrides)
+    { response_type: "code", client_id: CLIENT_ID, redirect_uri: REDIRECT, state: "xyz",
+      code_challenge: @challenge, code_challenge_method: "S256", resource: "http://www.example.com/mcp" }.merge(overrides)
+  end
+
+  def sign_in(user = @user)
+    post user_session_path, params: { user: { email: user.email, password: PASSWORD } }
+  end
+
+  # Runs consent as `user` and returns the authorization code.
+  def authorize!(user = @user)
+    sign_in(user)
+    with_public_dns { post "/oauth/authorize", params: authorize_params.merge(decision: "allow") }
+    location = URI(response.location)
+    assert_equal REDIRECT, "#{location.scheme}://#{location.host}#{location.path}"
+    query = Rack::Utils.parse_query(location.query)
+    assert_equal "xyz", query["state"]
+    query.fetch("code")
+  end
+
+  def exchange(code, verifier: @verifier)
+    post "/oauth/token", params: { grant_type: "authorization_code", code: code, code_verifier: verifier,
+                                   client_id: CLIENT_ID, redirect_uri: REDIRECT }
+    response.parsed_body
+  end
+
+  def rpc(token, method, params = {})
+    post "/mcp", params: { jsonrpc: "2.0", id: 1, method: method, params: params }.to_json,
+                 headers: { "Content-Type" => "application/json", "Authorization" => "Bearer #{token}" }
+    response.parsed_body
+  end
+
+  def connect!(user = @user)
+    exchange(authorize!(user))
+  end
+
+  test "discovery documents point ChatGPT at the authorization server" do
+    post "/mcp", params: { jsonrpc: "2.0", id: 1, method: "initialize" }.to_json, headers: { "Content-Type" => "application/json" }
+    assert_response :unauthorized
+    assert_includes response.headers["WWW-Authenticate"], %(resource_metadata="http://www.example.com/.well-known/oauth-protected-resource/mcp")
+
+    get "/.well-known/oauth-protected-resource/mcp"
+    assert_equal "http://www.example.com/mcp", response.parsed_body["resource"]
+    get "/.well-known/oauth-authorization-server"
+    meta = response.parsed_body
+    assert_equal [ "S256" ], meta["code_challenge_methods_supported"]
+    assert meta["client_id_metadata_document_supported"]
+  end
+
+  test "consent requires signing in, then shows what ChatGPT can do" do
+    with_public_dns { get "/oauth/authorize", params: authorize_params }
+    assert_redirected_to new_user_session_path
+
+    sign_in
+    with_public_dns { get "/oauth/authorize", params: authorize_params }
+    assert_response :success
+    assert_includes response.body, "Connect ChatGPT"
+    assert_includes response.body, "It won't see anything you've written."
+  end
+
+  test "a redirect_uri the client didn't list is refused without redirecting" do
+    sign_in
+    with_public_dns { get "/oauth/authorize", params: authorize_params(redirect_uri: "https://evil.example/cb") }
+    assert_response :bad_request
+    assert_includes response.body, "hasn&#39;t registered"
+  end
+
+  test "client metadata on a private address is refused" do
+    sign_in
+    with_dns("10.0.0.5") { get "/oauth/authorize", params: authorize_params }
+    assert_response :bad_request
+    assert_not OauthClient.exists?(client_id: CLIENT_ID)
+  end
+
+  test "declining sends ChatGPT back with access_denied" do
+    sign_in
+    with_public_dns { post "/oauth/authorize", params: authorize_params.merge(decision: "deny") }
+    assert_includes response.location, "error=access_denied"
+    assert_includes response.location, "state=xyz"
+  end
+
+  test "PKCE is required and the code works once" do
+    sign_in
+    with_public_dns { get "/oauth/authorize", params: authorize_params.except(:code_challenge) }
+    assert_includes response.location, "error=invalid_request"
+
+    code = authorize!
+    assert_equal "invalid_grant", exchange(code, verifier: "wrong").fetch("error")
+    tokens = exchange(code)
+    assert tokens["access_token"].present?
+    assert_equal "invalid_grant", exchange(code).fetch("error")
+  end
+
+  test "refresh rotates both tokens" do
+    tokens = connect!
+    post "/oauth/token", params: { grant_type: "refresh_token", refresh_token: tokens["refresh_token"], client_id: CLIENT_ID }
+    fresh = response.parsed_body
+    assert_response :success
+    assert_not_equal tokens["access_token"], fresh["access_token"]
+
+    assert_equal "unauthorized", rpc(tokens["access_token"], "ping")["error"]
+    assert_equal({}, rpc(fresh["access_token"], "ping")["result"])
+
+    post "/oauth/token", params: { grant_type: "refresh_token", refresh_token: tokens["refresh_token"], client_id: CLIENT_ID }
+    assert_equal "invalid_grant", response.parsed_body["error"]
+  end
+
+  test "dynamic registration issues a public client" do
+    post "/oauth/register", params: { client_name: "Some app", redirect_uris: [ "https://app.example/cb" ] }.to_json,
+                            headers: { "Content-Type" => "application/json" }
+    assert_response :created
+    assert_equal "none", response.parsed_body["token_endpoint_auth_method"]
+    assert OauthClient.find_by(client_id: response.parsed_body["client_id"]).registered?
+
+    post "/oauth/register", params: { redirect_uris: [ "http://app.example/cb" ] }.to_json, headers: { "Content-Type" => "application/json" }
+    assert_response :bad_request
+  end
+
+  test "ChatGPT reads today's open slots and fills them" do
+    token = connect!["access_token"]
+    assert_equal "journal", rpc(token, "initialize", protocolVersion: "2025-06-18").dig("result", "serverInfo", "name")
+    tools = rpc(token, "tools/list").dig("result", "tools")
+    assert_equal %w[get_todays_questions submit_todays_questions], tools.map { |t| t["name"] }
+    assert tools.first.dig("annotations", "readOnlyHint")
+
+    data = rpc(token, "tools/call", name: "get_todays_questions", arguments: {}).dig("result", "structuredContent")
+    assert_equal @user.today.iso8601, data["date"]
+    assert_equal 1, data["open_slots"].size
+    assert_equal User::DEFAULT_FIXED_PROMPTS, data["everyday_questions"]
+
+    result = rpc(token, "tools/call", name: "submit_todays_questions", arguments: { questions: [ "What felt lighter today?" ] })
+    assert_equal 1, result.dig("result", "structuredContent", "saved")
+    prompt = @user.entries.find_by!(date: @user.today).entry_prompts.random.sole
+    assert_equal [ "What felt lighter today?", "ready", "chatgpt" ], [ prompt.body, prompt.status, prompt.source ]
+    assert @user.oauth_tokens.sole.last_used_at.present?
+  end
+
+  test "tool errors come back as isError results" do
+    token = connect!["access_token"]
+    result = rpc(token, "tools/call", name: "submit_todays_questions", arguments: { questions: "nope" })
+    assert result.dig("result", "isError")
+  end
+
+  test "a token only ever reaches its own user's journal" do
+    other = create_user
+    other_token = connect!(other)["access_token"]
+    rpc(other_token, "tools/call", name: "submit_todays_questions", arguments: { questions: [ "Theirs" ] })
+
+    assert_not @user.entries.exists?
+    assert_equal "Theirs", other.entries.sole.entry_prompts.random.sole.body
+  end
+
+  test "disconnecting in settings revokes the connection" do
+    token = connect!["access_token"]
+    get "/api/me", as: :json
+    connection = response.parsed_body["connections"].sole
+    assert_equal "ChatGPT", connection["name"]
+
+    delete "/api/connections/#{connection['id']}", as: :json
+    assert_response :no_content
+    assert_equal "unauthorized", rpc(token, "ping")["error"]
+
+    other = create_user
+    other_conn = OauthToken.issue!(user: other, oauth_client: OauthClient.sole, scope: "journal").first
+    delete "/api/connections/#{other_conn.id}", as: :json
+    assert_response :not_found
+  end
+end

@@ -60,7 +60,18 @@ export type Me = {
   personal_context: string
   use_recent_entries_for_prompts: boolean
   ai_configured: boolean
+  fresh_question_source: "app" | "chatgpt"
+  chatgpt_deadline_hour: number
+  mcp_url: string
+  connections: Connection[]
   csrf_token: string
+}
+
+export type Connection = {
+  id: number
+  name: string
+  connected_at: string
+  last_used_at: string | null
 }
 
 export type PromptKind = "fixed" | "random" | "custom"

@@ -3,6 +3,11 @@ module Entries
   # active fixed prompts are copied verbatim, and each active random template
   # becomes a pending prompt that GenerateEntryPromptsJob fills in. Templates
   # are snapshotted, so later template edits never rewrite existing pages.
+  #
+  # When the user has ChatGPT write their fresh questions, today's pending
+  # slots are marked source "chatgpt" and left for the scheduled task
+  # (Prompts::Submit) until the deadline, when Prompts::Fallback hands them to
+  # the app.
   class Open
     def self.call(user:, date:)
       new(user, date).call
@@ -18,7 +23,9 @@ module Entries
       return existing if existing
 
       entry = Entry.transaction { build_page }
-      GenerateEntryPromptsJob.perform_later(entry.id) if entry.entry_prompts.any?(&:pending?)
+      if entry.entry_prompts.any? { |p| p.pending? && !p.from_chatgpt? }
+        GenerateEntryPromptsJob.perform_later(entry.id)
+      end
       entry
     rescue ActiveRecord::RecordNotUnique
       # Another request (or the morning job) laid the page out first.
@@ -31,13 +38,14 @@ module Entries
       entry = @user.entries.create!(date: @date)
       templates = @user.prompt_templates.usable.to_a
       position = 0
+      random_source = @user.wait_for_chatgpt?(@date) ? "chatgpt" : "openai"
 
       templates.select(&:fixed?).each do |template|
         entry.entry_prompts.create!(kind: "fixed", source: "template", body: template.body,
                                     prompt_template: template, position: position += 1)
       end
       templates.select(&:random?).each do |template|
-        entry.entry_prompts.create!(kind: "random", status: "pending", source: "openai",
+        entry.entry_prompts.create!(kind: "random", status: "pending", source: random_source,
                                     instructions: template.body, prompt_template: template,
                                     position: position += 1)
       end

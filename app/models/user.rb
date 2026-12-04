@@ -3,10 +3,18 @@ class User < ApplicationRecord
 
   has_many :prompt_templates, -> { order(:position, :id) }, dependent: :delete_all, inverse_of: :user
   has_many :entries, dependent: :destroy
+  has_many :oauth_tokens, dependent: :delete_all
+  has_many :oauth_authorization_codes, dependent: :delete_all
+
+  FRESH_QUESTION_SOURCES = %w[app chatgpt].freeze
+  # When ChatGPT writes the fresh questions, the page waits for it until this
+  # local hour; after that the app writes any that haven't arrived.
+  CHATGPT_DEADLINE_HOUR = 10
 
   validates :time_zone, presence: true
   validate :time_zone_must_exist
   validates :personal_context, length: { maximum: 20_000 }
+  validates :fresh_question_source, inclusion: { in: FRESH_QUESTION_SOURCES }
 
   after_create :seed_default_prompt_templates
 
@@ -25,6 +33,19 @@ class User < ApplicationRecord
   # The user's current calendar day, which decides which page is "today".
   def today
     Time.current.in_time_zone(zone).to_date
+  end
+
+  def local_now
+    Time.current.in_time_zone(zone)
+  end
+
+  def chatgpt_writes_questions?
+    fresh_question_source == "chatgpt"
+  end
+
+  # Should a page for `date` leave its fresh questions for ChatGPT to write?
+  def wait_for_chatgpt?(date)
+    chatgpt_writes_questions? && date == today && local_now.hour < CHATGPT_DEADLINE_HOUR
   end
 
   private

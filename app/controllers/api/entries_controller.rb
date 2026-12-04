@@ -25,6 +25,8 @@ module Api
       else
         current_user.entries.find_by!(date: date)
       end
+      # Fresh questions left waiting for ChatGPT past its deadline.
+      Prompts::Fallback.call(entry: entry)
       render json: EntryPresenter.full(entry)
     end
 

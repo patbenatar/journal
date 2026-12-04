@@ -152,4 +152,24 @@ class ApiTest < ActionDispatch::IntegrationTest
     post user_session_path, params: { user: { email: user.email, password: PASSWORD } }
     assert_response :redirect
   end
+
+  test "choosing ChatGPT to write fresh questions, and switching back" do
+    patch "/api/me", params: { user: { fresh_question_source: "chatgpt" } }, as: :json
+    assert_response :success
+    assert_equal "chatgpt", response.parsed_body["fresh_question_source"]
+    assert_equal "http://www.example.com/mcp", response.parsed_body["mcp_url"]
+
+    patch "/api/me", params: { user: { fresh_question_source: "nobody" } }, as: :json
+    assert_response :unprocessable_content
+  end
+
+  test "switching back to the app writes questions still waiting for ChatGPT" do
+    @user.update!(fresh_question_source: "chatgpt")
+    entry = Entries::Open.call(user: @user, date: @today)
+    entry.entry_prompts.random.update_all(status: "pending", source: "chatgpt")
+
+    assert_enqueued_with(job: GenerateEntryPromptsJob) do
+      patch "/api/me", params: { user: { fresh_question_source: "app" } }, as: :json
+    end
+  end
 end

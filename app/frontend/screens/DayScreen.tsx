@@ -16,6 +16,8 @@ type State =
   | { kind: "ready"; entry: Entry }
 
 const POLL_MS = 2500
+// Questions waiting on the user's ChatGPT scheduled task can take hours.
+const SLOW_POLL_MS = 30_000
 
 export function DayScreen({ date }: { date: string }) {
   const [state, setState] = useState<State>({ kind: "loading" })
@@ -38,7 +40,9 @@ export function DayScreen({ date }: { date: string }) {
 
   // While AI prompts are being written, poll for them. Only prompt text/status
   // is merged in — never anything the user is typing.
-  const hasPending = state.kind === "ready" && state.entry.prompts.some((p) => p.status === "pending")
+  const pending = state.kind === "ready" ? state.entry.prompts.filter((p) => p.status === "pending") : []
+  const hasPending = pending.length > 0
+  const onlyWaitingForChatgpt = hasPending && pending.every((p) => p.source === "chatgpt")
   useEffect(() => {
     if (!hasPending) return
     const t = window.setInterval(async () => {
@@ -56,9 +60,9 @@ export function DayScreen({ date }: { date: string }) {
       } catch {
         /* next tick */
       }
-    }, POLL_MS)
+    }, onlyWaitingForChatgpt ? SLOW_POLL_MS : POLL_MS)
     return () => window.clearInterval(t)
-  }, [hasPending, date])
+  }, [hasPending, onlyWaitingForChatgpt, date])
 
   const updatePrompts = (fn: (prompts: EntryPrompt[]) => EntryPrompt[]) =>
     setState((s) => (s.kind === "ready" ? { kind: "ready", entry: { ...s.entry, prompts: fn(s.entry.prompts) } } : s))
@@ -88,7 +92,7 @@ export function DayScreen({ date }: { date: string }) {
   }
 
   const regenerate = async (prompt: EntryPrompt) => {
-    updatePrompts((ps) => ps.map((p) => (p.id === prompt.id ? { ...p, status: "pending", body: "" } : p)))
+    updatePrompts((ps) => ps.map((p) => (p.id === prompt.id ? { ...p, status: "pending", body: "", source: "openai" } : p)))
     try {
       await api.post(`/api/entry_prompts/${prompt.id}/regenerate`)
     } catch {
@@ -193,8 +197,11 @@ function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
   const confirmIfAnswered = (message: string, then: () => void) => () => {
     if (!response.trim() || window.confirm(message)) then()
   }
+  const waitingForChatgpt = prompt.status === "pending" && prompt.source === "chatgpt"
   const actions: SheetAction[] = []
-  if (prompt.kind === "random" && prompt.status !== "pending") {
+  if (waitingForChatgpt) {
+    actions.push({ label: "Don't wait, write one now", onSelect: onRegenerate, testId: "write-now" })
+  } else if (prompt.kind === "random" && prompt.status !== "pending") {
     actions.push({ label: "Ask for a different question", onSelect: onRegenerate, testId: "regenerate-prompt" })
   }
   actions.push({
@@ -206,7 +213,7 @@ function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
 
   const note = prompt.kind === "random" ? (
     <span className="inline-flex items-center gap-2 text-dusk">
-      <Sparkle className="size-3" /> Written for you today
+      <Sparkle className="size-3" /> {prompt.source === "chatgpt" ? "Written for you by ChatGPT" : "Written for you today"}
     </span>
   ) : prompt.kind === "custom" ? (
     <span className="text-soft">Your question</span>
@@ -217,7 +224,12 @@ function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
       {note && <p className="mb-2 text-[13px]">{note}</p>}
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          {prompt.status === "pending" ? (
+          {waitingForChatgpt ? (
+            <div data-testid="prompt-waiting">
+              <p className="font-serif text-[18px] leading-snug text-soft">ChatGPT hasn't written this one yet.</p>
+              <p className="mt-2 text-[14px] text-soft">It will appear here when it does.</p>
+            </div>
+          ) : prompt.status === "pending" ? (
             <div aria-busy="true" data-testid="prompt-pending">
               <div className="shimmer mt-1.5 h-4 w-11/12 rounded-full" />
               <div className="shimmer mt-3 h-4 w-2/3 rounded-full" />

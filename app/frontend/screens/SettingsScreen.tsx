@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { api, type Me, type PromptTemplate } from "../lib/api"
+import { api, type Connection, type Me, type PromptTemplate } from "../lib/api"
 import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
 import { ChevronDown, ChevronUp, Plus, Sparkle, Trash } from "../components/Icons"
 import { ScreenHeader } from "../components/ScreenHeader"
+
+const SCHEDULED_TASK =
+  "Every morning, use my Journal app: call get_todays_questions, then write one fresh journaling question for each open slot, following that slot's instructions and drawing on what you know about me and what I've been working through lately. Don't repeat recent questions. Save them with submit_todays_questions, then reply with one word: Done."
 
 const CHATGPT_ASK =
   "For my journaling app: summarize what you know about what I've been dealing with lately — themes from therapy, stresses, goals, relationships, and what I'm working on. Write it as notes in the second person, under 300 words."
@@ -91,6 +94,8 @@ export function SettingsScreen({ me, onMeChange }: { me: Me; onMeChange: (me: Me
         Changes start with your next new page. To add something to today, use “Add your own question” on today's page.
       </p>
 
+      <QuestionWriter me={me} onMeChange={onMeChange} />
+
       <AboutYou me={me} onMeChange={onMeChange} />
 
       <Section title="Account">
@@ -121,9 +126,116 @@ export function SettingsScreen({ me, onMeChange }: { me: Me; onMeChange: (me: Me
   )
 }
 
+function hourLabel(h: number) {
+  return `${h % 12 || 12}${h < 12 ? "am" : "pm"}`
+}
+
+function useCopy() {
+  const [copied, setCopied] = useState<string | null>(null)
+  const copy = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(key)
+      window.setTimeout(() => setCopied(null), 2000)
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+  return { copied, copy }
+}
+
+function QuestionWriter({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) {
+  const deadline = hourLabel(me.chatgpt_deadline_hour)
+  const choose = async (source: Me["fresh_question_source"]) => {
+    if (source === me.fresh_question_source) return
+    onMeChange({ ...me, fresh_question_source: source })
+    const updated = await api.patch<Me>("/api/me", { user: { fresh_question_source: source } })
+    onMeChange({ ...updated, personal_context: me.personal_context })
+  }
+  const options: { value: Me["fresh_question_source"]; label: string; hint: string }[] = [
+    { value: "app", label: "This app", hint: "Written as soon as your page opens." },
+    { value: "chatgpt", label: "Your ChatGPT", hint: `Written each morning by a ChatGPT scheduled task, using what it remembers about you. If nothing arrives by ${deadline}, this app writes them.` },
+  ]
+
+  return (
+    <Section title="Who writes fresh questions" hint="ChatGPT can write them using what it already knows about you.">
+      <div className="group-surface divide-y divide-line" role="radiogroup" aria-label="Who writes fresh questions" data-testid="question-writer">
+        {options.map((o) => (
+          <label key={o.value} className="flex cursor-pointer items-start gap-4 px-5 py-4">
+            <input
+              type="radio"
+              name="fresh_question_source"
+              value={o.value}
+              checked={me.fresh_question_source === o.value}
+              onChange={() => choose(o.value)}
+              className="mt-1 size-4 shrink-0 accent-[var(--sage)]"
+            />
+            <span className="text-[15px]">
+              {o.label}
+              <span className="mt-0.5 block text-[13px] leading-relaxed text-soft">{o.hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {me.fresh_question_source === "chatgpt" && <ChatgptSetup me={me} onMeChange={onMeChange} deadline={deadline} />}
+    </Section>
+  )
+}
+
+function ChatgptSetup({ me, onMeChange, deadline }: { me: Me; onMeChange: (me: Me) => void; deadline: string }) {
+  const { copied, copy } = useCopy()
+  const disconnect = async (c: Connection) => {
+    if (!window.confirm(`Disconnect ${c.name}? It won't be able to write your questions until you connect it again.`)) return
+    onMeChange({ ...me, connections: me.connections.filter((x) => x.id !== c.id) })
+    await api.del(`/api/connections/${c.id}`)
+  }
+  const lastUsed = (c: Connection) =>
+    c.last_used_at
+      ? `Last used ${new Date(c.last_used_at).toLocaleString(undefined, { weekday: "long", hour: "numeric", minute: "2-digit" })}`
+      : "Connected, not used yet"
+
+  return (
+    <div className="mt-3 space-y-3">
+      {me.connections.length > 0 ? (
+        <ul className="group-surface divide-y divide-line" data-testid="connections">
+          {me.connections.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-4 px-5 py-4">
+              <span className="min-w-0 text-[15px]">
+                {c.name}
+                <span className="mt-0.5 block text-[13px] text-soft">{lastUsed(c)}</span>
+              </span>
+              <button type="button" onClick={() => disconnect(c)} className="btn-quiet -mr-2 shrink-0 text-rose active:bg-rose/10">Disconnect</button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-1 text-[14px] text-soft" data-testid="not-connected">ChatGPT isn't connected yet.</p>
+      )}
+
+      <div className="rounded-[22px] bg-dusk-wash px-5 py-4 text-[14px] leading-relaxed text-ink" data-testid="chatgpt-setup">
+        <p className="font-normal">Set up ChatGPT</p>
+        <ol className="mt-2 list-decimal space-y-3 pl-5 text-soft marker:text-dusk">
+          <li>In ChatGPT on the web, open Settings › Apps › Advanced settings and turn on developer mode.</li>
+          <li>
+            Choose Create app, name it Journal, use this address, and pick OAuth for authentication.
+            <span className="mt-1.5 block font-normal break-all text-ink" data-testid="mcp-url">{me.mcp_url}</span>
+            <button type="button" onClick={() => copy("url", me.mcp_url)} className="btn-quiet -ml-3 text-dusk active:bg-dusk/10">{copied === "url" ? "Copied" : "Copy address"}</button>
+          </li>
+          <li>Sign in to your journal when ChatGPT asks, and choose Allow.</li>
+          <li>
+            Create a scheduled task that runs every morning before {deadline}, with this message:
+            <span className="mt-1.5 block font-serif text-ink italic">“{SCHEDULED_TASK}”</span>
+            <button type="button" onClick={() => copy("task", SCHEDULED_TASK)} className="btn-quiet -ml-3 text-dusk active:bg-dusk/10">{copied === "task" ? "Copied" : "Copy message"}</button>
+          </li>
+        </ol>
+      </div>
+    </div>
+  )
+}
+
 function AboutYou({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) {
   const [context, setContext] = useState(me.personal_context)
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopy()
   useAutosave("personal-context", context, async (v, { keepalive }) => {
     const updated = await api.patch<Me>("/api/me", { user: { personal_context: v } }, { keepalive })
     onMeChange({ ...updated, personal_context: v })
@@ -133,16 +245,6 @@ function AboutYou({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) 
     onMeChange({ ...me, use_recent_entries_for_prompts: value })
     const updated = await api.patch<Me>("/api/me", { user: { use_recent_entries_for_prompts: value } })
     onMeChange({ ...updated, personal_context: context })
-  }
-
-  const copyAsk = async () => {
-    try {
-      await navigator.clipboard.writeText(CHATGPT_ASK)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      /* clipboard unavailable */
-    }
   }
 
   return (
@@ -165,7 +267,7 @@ function AboutYou({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) 
         <p className="font-normal">Bring over what ChatGPT knows</p>
         <p className="mt-1 text-soft">Ask ChatGPT this, then paste its answer above. Refresh it every week or two.</p>
         <p className="mt-3 font-serif italic">“{CHATGPT_ASK}”</p>
-        <button type="button" onClick={copyAsk} className="btn-quiet mt-1 -ml-3 text-dusk active:bg-dusk/10">{copied ? "Copied" : "Copy question"}</button>
+        <button type="button" onClick={() => copy("ask", CHATGPT_ASK)} className="btn-quiet mt-1 -ml-3 text-dusk active:bg-dusk/10">{copied === "ask" ? "Copied" : "Copy question"}</button>
       </div>
       <label className="group-surface mt-3 flex items-center justify-between gap-4 px-5 py-4">
         <span className="text-[15px]">

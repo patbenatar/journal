@@ -1,0 +1,24 @@
+<% content_for :heading, "Connect #{@client.name}" %>
+<% content_for :subheading, "#{@client.name} would like to connect to your journal so it can write your fresh questions." %>
+
+<div class="group-surface px-5 py-5 text-[15px] leading-relaxed" data-testid="consent">
+  <p class="text-ink">It will be able to</p>
+  <ul class="mt-2 space-y-1.5 text-soft">
+    <li>see today's questions and the ones you've had recently</li>
+    <li>write today's fresh questions for you</li>
+  </ul>
+  <p class="mt-4 text-ink">It won't see anything you've written.</p>
+</div>
+
+<%= form_with url: oauth_authorize_path, method: :post, class: "mt-8 space-y-3" do %>
+  <% %w[client_id redirect_uri response_type state code_challenge code_challenge_method scope resource].each do |name| %>
+    <%= hidden_field_tag name, params[name] if params[name].present? %>
+  <% end %>
+  <%= button_tag "Allow", name: "decision", value: "allow", class: "btn-primary" %>
+  <%= button_tag "Not now", name: "decision", value: "deny", class: "btn-quiet w-full" %>
+<% end %>
+
+<p class="mt-6 text-center text-[13px] text-soft">
+  Signed in as <%= current_user.email %>. You'll return to <%= URI(@redirect_uri).host %>.
+  You can disconnect any time in Settings.
+</p>

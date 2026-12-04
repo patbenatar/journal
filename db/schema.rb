@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_000005) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -39,6 +39,52 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000005) do
     t.index ["prompt_template_id"], name: "index_entry_prompts_on_prompt_template_id"
     t.check_constraint "kind::text = ANY (ARRAY['fixed'::character varying, 'random'::character varying, 'custom'::character varying]::text[])", name: "entry_prompts_kind_check"
     t.check_constraint "status::text = ANY (ARRAY['ready'::character varying, 'pending'::character varying, 'failed'::character varying]::text[])", name: "entry_prompts_status_check"
+  end
+
+  create_table "oauth_authorization_codes", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "oauth_client_id", null: false
+    t.string "code_digest", null: false
+    t.string "redirect_uri", null: false
+    t.string "code_challenge", null: false
+    t.string "scope", default: "", null: false
+    t.string "resource"
+    t.datetime "expires_at", null: false
+    t.datetime "used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code_digest"], name: "index_oauth_authorization_codes_on_code_digest", unique: true
+    t.index ["oauth_client_id"], name: "index_oauth_authorization_codes_on_oauth_client_id"
+    t.index ["user_id"], name: "index_oauth_authorization_codes_on_user_id"
+  end
+
+  create_table "oauth_clients", force: :cascade do |t|
+    t.string "client_id", null: false
+    t.string "name", null: false
+    t.jsonb "redirect_uris", default: [], null: false
+    t.boolean "registered", default: false, null: false
+    t.datetime "fetched_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["client_id"], name: "index_oauth_clients_on_client_id", unique: true
+  end
+
+  create_table "oauth_tokens", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "oauth_client_id", null: false
+    t.string "access_digest", null: false
+    t.string "refresh_digest", null: false
+    t.string "scope", default: "", null: false
+    t.datetime "access_expires_at", null: false
+    t.datetime "refresh_expires_at", null: false
+    t.datetime "last_used_at"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["access_digest"], name: "index_oauth_tokens_on_access_digest", unique: true
+    t.index ["oauth_client_id"], name: "index_oauth_tokens_on_oauth_client_id"
+    t.index ["refresh_digest"], name: "index_oauth_tokens_on_refresh_digest", unique: true
+    t.index ["user_id"], name: "index_oauth_tokens_on_user_id"
   end
 
   create_table "prompt_templates", force: :cascade do |t|
@@ -215,6 +261,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000005) do
     t.boolean "use_recent_entries_for_prompts", default: true, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "fresh_question_source", default: "app", null: false
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
@@ -222,6 +269,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000005) do
   add_foreign_key "entries", "users", on_delete: :cascade
   add_foreign_key "entry_prompts", "entries", on_delete: :cascade
   add_foreign_key "entry_prompts", "prompt_templates", on_delete: :nullify
+  add_foreign_key "oauth_authorization_codes", "oauth_clients"
+  add_foreign_key "oauth_authorization_codes", "users"
+  add_foreign_key "oauth_tokens", "oauth_clients"
+  add_foreign_key "oauth_tokens", "users"
   add_foreign_key "prompt_templates", "users", on_delete: :cascade
   add_foreign_key "solid_queue_batch_executions", "solid_queue_batches", column: "batch_id", on_delete: :cascade
   add_foreign_key "solid_queue_batch_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
