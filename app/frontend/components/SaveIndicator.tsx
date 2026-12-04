@@ -2,7 +2,8 @@ import { useEffect, useState } from "react"
 import { useSaveStatus } from "../lib/saveStatus"
 import { Check } from "./Icons"
 
-// The "no save button" reassurance. It floats quietly in the top corner:
+// The "no save button" reassurance. It floats quietly at the top center (the
+// header keeps its controls at the right):
 // "Saving" while typing, "Saved" with a check, then dims so it never nags.
 // A failed save stays visible until it goes through.
 export function SaveIndicator() {
@@ -21,7 +22,7 @@ export function SaveIndicator() {
   const label = status === "saving" ? "Saving" : status === "saved" ? "Saved" : "Not saved yet, retrying"
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-30">
-      <div className="app-shell app-gutter safe-top flex justify-end">
+      <div className="app-shell app-gutter safe-top flex justify-center">
         <span
           data-testid="save-status"
           data-status={status}

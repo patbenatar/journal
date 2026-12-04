@@ -187,7 +187,7 @@ export function DayScreen({ date }: { date: string }) {
         />
 
         {date !== today && !isFuture && (
-          <button type="button" onClick={() => navigate("/")} className="btn-quiet -mt-5 mb-6 -ml-3">
+          <button type="button" onClick={() => navigate("/")} className="btn-quiet -mt-2 mb-4 -ml-3">
             Return to today
           </button>
         )}
