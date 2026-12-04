@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { api, ApiError, type Entry, type EntryPrompt } from "../lib/api"
 import { addDays, monthDay, relativeLabel, todayIso, weekday } from "../lib/dates"
 import { greeting } from "../lib/timeOfDay"
@@ -138,10 +139,22 @@ export function DayScreen({ date }: { date: string }) {
     }
   }
 
-  // Bring a stacked card up to the open spot.
+  // Open a stacked card in place, put the cursor in it and bring its top into
+  // view. iOS only raises the keyboard for a focus() made during the tap
+  // itself, so the card is rendered synchronously (flushSync) and focused
+  // right here rather than in an effect.
   const open = (key: string) => {
-    setActiveKey(key)
-    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+    flushSync(() => setActiveKey(key))
+    const card = document.querySelector<HTMLElement>(`[data-card-key="${key}"]`)
+    if (!card) return
+    const field = card.querySelector<HTMLTextAreaElement>("[data-focus-target]")
+    if (field) {
+      field.focus({ preventScroll: true })
+      const end = field.value.length
+      field.setSelectionRange(end, end)
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    window.scrollTo({ top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - 16), behavior: reduce ? "auto" : "smooth" })
   }
 
   const prev = addDays(date, -1)
@@ -239,14 +252,13 @@ function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onAc
 }) {
   const keys = [...entry.prompts.map(promptKey), NOTES_KEY]
   const active = activeKey && keys.includes(activeKey) ? activeKey : keys[0]
-  const ordered = view === "all" ? keys : [active, ...keys.filter((k) => k !== active)]
   const modeFor = (key: string): CardMode => (view === "all" ? "all" : key === active ? "open" : "stacked")
   const byKey = new Map(entry.prompts.map((p) => [promptKey(p), p]))
 
   return (
     <div data-testid="day-page" data-view={view}>
       <div className={view === "all" ? "space-y-4" : "flex flex-col"}>
-        {ordered.map((key) => {
+        {keys.map((key) => {
           const p = byKey.get(key)
           return p ? (
             <PromptCard
@@ -280,15 +292,25 @@ function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onAc
   )
 }
 
+// Cards keep their order. The open card stays in its place: the stacked cards
+// above it tuck under its top edge (each stacked card is overlapped by the
+// next), and the ones below stack beneath it.
 function openCardClass(mode: CardMode) {
   return mode === "open"
-    ? "day-card mb-5 px-[22px] pt-6 pb-6 motion-safe:animate-[rise_380ms_ease-out]"
+    ? "day-card relative mb-5 px-[22px] pt-6 pb-6 motion-safe:animate-[rise_380ms_ease-out]"
     : "day-card px-[22px] pt-[22px] pb-5 motion-safe:animate-[settle_400ms_ease-out]"
 }
 
-function StackedCard({ label, answered, onOpen, testId, kind }: { label: string; answered: boolean; onOpen: () => void; testId: string; kind?: string }) {
+function StackedCard({ cardKey, label, answered, onOpen, testId, kind }: {
+  cardKey: string
+  label: string
+  answered: boolean
+  onOpen: () => void
+  testId: string
+  kind?: string
+}) {
   return (
-    <button type="button" onClick={onOpen} className="day-card-stacked" data-testid={testId} data-kind={kind} data-state="stacked">
+    <button type="button" onClick={onOpen} className="day-card-stacked" data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked">
       <span
         aria-hidden
         className={`mt-[7px] size-[9px] shrink-0 rounded-full ${answered ? "bg-sage" : "border-[1.5px] border-faint"}`}
@@ -360,13 +382,13 @@ function PromptCard({ prompt, mode, isToday, autoFocus, onOpen, onActivate, onRe
         : prompt.status === "failed"
           ? "No question came through this time."
           : (prompt.kind === "custom" ? body : prompt.body) || "Your own question"
-    return <StackedCard label={label} answered={!!response.trim()} onOpen={onOpen} testId="prompt-card" kind={prompt.kind} />
+    return <StackedCard cardKey={promptKey(prompt)} label={label} answered={!!response.trim()} onOpen={onOpen} testId="prompt-card" kind={prompt.kind} />
   }
 
   const questionSize = mode === "open" ? "text-[23px]" : "text-[20px]"
 
   return (
-    <section className={openCardClass(mode)} data-testid="prompt-card" data-kind={prompt.kind} data-state={mode} onFocusCapture={onActivate}>
+    <section className={openCardClass(mode)} data-card-key={promptKey(prompt)} data-testid="prompt-card" data-kind={prompt.kind} data-state={mode} onFocusCapture={onActivate}>
       {note && <p className="mb-2 text-[13px]">{note}</p>}
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
@@ -396,6 +418,7 @@ function PromptCard({ prompt, mode, isToday, autoFocus, onOpen, onActivate, onRe
               minRows={1}
               placeholder="What would you like to reflect on?"
               aria-label="Prompt"
+              data-focus-target={body.trim() ? undefined : ""}
               className={`writing ${questionSize} leading-snug text-soft`}
             />
           ) : (
@@ -415,6 +438,7 @@ function PromptCard({ prompt, mode, isToday, autoFocus, onOpen, onActivate, onRe
           placeholder="Write whatever comes…"
           aria-label={`Response to: ${prompt.body || "your prompt"}`}
           data-testid="prompt-response"
+          data-focus-target={prompt.kind === "custom" && !body.trim() ? undefined : ""}
           className="writing mt-4"
         />
       )}
@@ -437,11 +461,11 @@ function NotesCard({ date, initial, mode, onOpen, onActivate }: {
   useAutosave(`notes-${date}`, notes, (v, { keepalive }) => api.patch(`/api/entries/${date}`, { entry: { notes: v } }, { keepalive }))
 
   if (mode === "stacked") {
-    return <StackedCard label={NOTES_QUESTION} answered={!!notes.trim()} onOpen={onOpen} testId="notes-card" />
+    return <StackedCard cardKey={NOTES_KEY} label={NOTES_QUESTION} answered={!!notes.trim()} onOpen={onOpen} testId="notes-card" />
   }
 
   return (
-    <section className={openCardClass(mode)} data-testid="notes-card" data-state={mode} onFocusCapture={onActivate}>
+    <section className={openCardClass(mode)} data-card-key={NOTES_KEY} data-testid="notes-card" data-state={mode} onFocusCapture={onActivate}>
       <h2 className={`font-serif ${mode === "open" ? "text-[23px]" : "text-[20px]"} leading-snug font-normal text-soft`}>{NOTES_QUESTION}</h2>
       <AutoTextarea
         value={notes}
@@ -451,6 +475,7 @@ function NotesCard({ date, initial, mode, onOpen, onActivate }: {
         placeholder="Write freely…"
         aria-label="General thoughts"
         data-testid="notes"
+        data-focus-target=""
       />
     </section>
   )

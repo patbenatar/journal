@@ -105,7 +105,7 @@ class JournalTest < ApplicationSystemTestCase
     assert_includes page_for_yesterday.entry_prompts.map(&:body), "What did I learn today?"
   end
 
-  test "one question is open at a time, and the rest wait in a stack" do
+  test "one question is open at a time; opening another keeps the order and puts the cursor in it" do
     sign_in_as(create_user)
 
     # Opens on the first unanswered question; the others are stacked.
@@ -114,14 +114,40 @@ class JournalTest < ApplicationSystemTestCase
     assert_selector "[data-testid=notes-card][data-state=stacked]"
 
     find("[data-testid=prompt-card][data-state=stacked]", text: "How am I feeling right now").click
-    assert_selector "[data-testid=prompt-card][data-state=open]", text: "How am I feeling right now"
-    find("[data-testid=prompt-card][data-state=open] [data-testid=prompt-response]").fill_in(with: "Calm")
-    assert_saved
+    opened = find("[data-testid=prompt-card][data-state=open]", text: "How am I feeling right now")
 
-    # What was typed survives moving the card back into the stack.
+    # The card opens in its own place: the first card stays first, now stacked.
+    cards = all("[data-card-key]").map { |c| [ c.text[0, 25], c["data-state"] ] }
+    assert_equal [ "What am I grateful for to", "stacked" ], cards[0]
+    assert_equal "open", cards[1][1]
+    assert_equal "Response to: How am I feeling right now, and where do I notice it in my body?",
+                 page.evaluate_script("document.activeElement.getAttribute('aria-label')")
+
+    # Typing goes straight in; it survives the card going back into the stack.
+    page.driver.browser.action.send_keys("Calm").perform
+    assert_saved
     find("[data-testid=prompt-card][data-state=stacked]", text: "What am I grateful for today?").click
     find("[data-testid=prompt-card][data-state=stacked]", text: "How am I feeling right now").click
     assert_field "Response to: How am I feeling right now, and where do I notice it in my body?", with: "Calm"
+    assert opened
+  end
+
+  test "opening a card lower down scrolls to its top" do
+    user = create_user
+    user.prompt_templates.create!(kind: "fixed", body: "Yet another?")
+    user.prompt_templates.create!(kind: "fixed", body: "One more?")
+    user.prompt_templates.create!(kind: "fixed", body: "And another?")
+    sign_in_as(user)
+
+    find("[data-testid=notes-card][data-state=stacked]").click
+    assert_selector "[data-testid=notes-card][data-state=open]"
+    top = -> { page.evaluate_script("Math.round(document.querySelector('[data-testid=notes-card]').getBoundingClientRect().top)") }
+    # Scrolled so the card's top sits just under the screen edge, or as far as
+    # the page goes when the card is near the end.
+    at_bottom = page.evaluate_script("Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 1")
+    assert at_bottom || (top.() - 16).abs <= 4, "card top at #{top.()}"
+    assert_operator top.(), :>=, 0
+    assert_equal "General thoughts", page.evaluate_script("document.activeElement.getAttribute('aria-label')")
   end
 
   test "show all questions opens every card, and the choice is remembered" do

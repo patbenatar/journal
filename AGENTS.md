@@ -99,9 +99,12 @@ keep the `js` service running or `npm run build`).
   - Type: **Literata** (self-hosted, `public/fonts`) for questions and the user's
     writing; **Lexend** light for UI. Questions sit in `text-soft`, the user's
     words in `text-ink`.
-  - The day page shows one question at a time: the open card (`.day-card`)
-    on top, the rest stacked beneath it (`.day-card-stacked`, each showing its
-    first line; tap to bring it up). The icon beside the date opens every card
+  - The day page shows one question at a time. Cards never change order: the
+    open card (`.day-card`) sits in its own place, the cards above it stacked
+    and tucked under its top edge, the ones below stacked beneath it
+    (`.day-card-stacked`, each showing its first line). Tapping one opens it in
+    place, focuses its writing area inside the tap (`flushSync`, so iOS raises
+    the keyboard) and scrolls to its top. The icon beside the date opens every card
     at once; the choice is kept per device in localStorage. All cards stay
     mounted under one parent (`DayCards`) so switching never drops typing.
     Writing areas grow with their content; never an inner scrollbar. Grouped
