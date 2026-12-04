@@ -137,4 +137,23 @@ class JournalTest < ApplicationSystemTestCase
     click_on "Show one question at a time"
     assert_selector "[data-testid=prompt-card][data-state=open]", count: 1
   end
+
+  test "typing in a long answer never moves the page" do
+    sign_in_as(create_user)
+    answer = find("[data-testid=prompt-card][data-state=open] [data-testid=prompt-response]")
+    answer.fill_in(with: ([ "A thought that keeps going so the card has to grow." ] * 30).join("\n"))
+    assert_saved
+    page.execute_script("window.scrollTo(0, document.body.scrollHeight)")
+    scroll_y = -> { page.evaluate_script("window.scrollY") }
+    before = scroll_y.()
+    assert_operator before, :>, 0
+
+    answer.send_keys(:end, " and more")
+    assert_saved
+    assert_equal before, scroll_y.()
+
+    answer.send_keys(:backspace, :backspace)
+    assert_saved
+    assert_in_delta before, scroll_y.(), 60 # shrinking may settle by a line, never a jump
+  end
 end
