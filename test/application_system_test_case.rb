@@ -19,7 +19,7 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   Capybara.register_driver :headless_chromium do |app|
     options = Selenium::WebDriver::Chrome::Options.new
     options.binary = "/usr/bin/chromium" if File.exist?("/usr/bin/chromium")
-    %w[--headless=new --no-sandbox --disable-dev-shm-usage --disable-gpu --window-size=430,932].each { |a| options.add_argument(a) }
+    %w[--headless=new --no-sandbox --disable-dev-shm-usage --disable-gpu --window-size=430,932 --force-prefers-reduced-motion].each { |a| options.add_argument(a) }
     driver_opts = { browser: :chrome, options: options }
     if File.exist?("/usr/bin/chromedriver")
       driver_opts[:service] = Selenium::WebDriver::Chrome::Service.new(path: "/usr/bin/chromedriver")
@@ -38,10 +38,19 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
 
   def sign_in_as(user)
     visit new_user_session_path
+    # The session reset only clears cookies; the day view lives in localStorage.
+    page.execute_script("localStorage.clear()")
     fill_in "Email", with: user.email
     fill_in "Password", with: PASSWORD
     click_on "Sign in"
     assert_no_current_path new_user_session_path, wait: Capybara.default_max_wait_time
+  end
+
+  # Brings a stacked day card up to the open spot (no-op if it's already open).
+  def open_card(selector)
+    card = find(selector, match: :first)
+    card.click if card[:"data-state"] == "stacked"
+    assert_selector "#{selector}:not([data-state=stacked])"
   end
 
   def assert_saved

@@ -37,9 +37,12 @@ class ChatgptTest < ApplicationSystemTestCase
     entry.entry_prompts.random.update_all(status: "pending", source: "chatgpt", body: "")
     sign_in_as(user)
 
+    assert_selector "[data-testid=prompt-card][data-kind=random][data-state=stacked]", text: "ChatGPT hasn't written this one yet."
+    open_card "[data-testid=prompt-card][data-kind=random]"
     assert_selector "[data-testid=prompt-waiting]", text: "ChatGPT hasn't written this one yet."
     Prompts::Submit.call(user: user, questions: [ "What would rest look like today?" ])
     visit "/"
+    open_card "[data-testid=prompt-card][data-kind=random]"
     within "[data-testid=prompt-card][data-kind=random]" do
       assert_text "Written for you by ChatGPT"
       assert_text "What would rest look like today?"
@@ -52,6 +55,7 @@ class ChatgptTest < ApplicationSystemTestCase
     entry.entry_prompts.random.update_all(status: "pending", source: "chatgpt", body: "")
     sign_in_as(user)
 
+    open_card "[data-testid=prompt-card][data-kind=random]"
     within("[data-testid=prompt-card][data-kind=random]") { click_on "Prompt options" }
     find("[data-testid=write-now]").click
     within "[data-testid=prompt-card][data-kind=random]" do

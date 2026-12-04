@@ -5,7 +5,7 @@ import { greeting } from "../lib/timeOfDay"
 import { dayPath, navigate } from "../lib/router"
 import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
-import { ChevronLeft, ChevronRight, Dots, Plus, Refresh, Sparkle } from "../components/Icons"
+import { ChevronLeft, ChevronRight, CollapseAll, Dots, ExpandAll, Plus, Refresh, Sparkle } from "../components/Icons"
 import { ScreenHeader } from "../components/ScreenHeader"
 import { ActionSheet, type SheetAction } from "../components/Sheet"
 
@@ -15,6 +15,38 @@ type State =
   | { kind: "error" }
   | { kind: "ready"; entry: Entry }
 
+// The day shows one question open at a time ("focus"), the rest stacked
+// beneath it, or every card open ("all"). The choice is remembered per device.
+type View = "focus" | "all"
+const VIEW_KEY = "journal.dayView"
+const NOTES_KEY = "notes"
+const promptKey = (p: EntryPrompt) => `prompt-${p.id}`
+
+function useDayView(): [View, (v: View) => void] {
+  const [view, setView] = useState<View>(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === "all" ? "all" : "focus"
+    } catch {
+      return "focus"
+    }
+  })
+  const update = (v: View) => {
+    setView(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* private mode */
+    }
+  }
+  return [view, update]
+}
+
+// Open on the first question that hasn't been answered yet.
+function firstOpenKey(entry: Entry) {
+  const p = entry.prompts.find((x) => !x.response.trim())
+  return p ? promptKey(p) : NOTES_KEY
+}
+
 const POLL_MS = 2500
 // Questions waiting on the user's ChatGPT scheduled task can take hours.
 const SLOW_POLL_MS = 30_000
@@ -22,6 +54,8 @@ const SLOW_POLL_MS = 30_000
 export function DayScreen({ date }: { date: string }) {
   const [state, setState] = useState<State>({ kind: "loading" })
   const [focusId, setFocusId] = useState<number | null>(null)
+  const [activeKey, setActiveKey] = useState<string | null>(null)
+  const [view, setView] = useDayView()
   const today = todayIso()
   const isFuture = date > today
 
@@ -29,6 +63,7 @@ export function DayScreen({ date }: { date: string }) {
     try {
       const entry = await api.get<Entry>(`/api/entries/${date}`)
       setState({ kind: "ready", entry })
+      setActiveKey((k) => k ?? firstOpenKey(entry))
     } catch (e) {
       setState(e instanceof ApiError && e.status === 404 ? { kind: "missing" } : { kind: "error" })
     }
@@ -70,7 +105,9 @@ export function DayScreen({ date }: { date: string }) {
   const startPage = async () => {
     setState({ kind: "loading" })
     try {
-      setState({ kind: "ready", entry: await api.post<Entry>(`/api/entries/${date}`) })
+      const entry = await api.post<Entry>(`/api/entries/${date}`)
+      setState({ kind: "ready", entry })
+      setActiveKey(firstOpenKey(entry))
     } catch {
       setState({ kind: "error" })
     }
@@ -79,6 +116,7 @@ export function DayScreen({ date }: { date: string }) {
   const addPrompt = async () => {
     const created = await api.post<EntryPrompt>(`/api/entries/${date}/prompts`, { entry_prompt: { body: "" } })
     updatePrompts((ps) => [...ps, created])
+    setActiveKey(promptKey(created))
     setFocusId(created.id)
   }
 
@@ -100,6 +138,12 @@ export function DayScreen({ date }: { date: string }) {
     }
   }
 
+  // Bring a stacked card up to the open spot.
+  const open = (key: string) => {
+    setActiveKey(key)
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+  }
+
   const prev = addDays(date, -1)
   const next = addDays(date, 1)
   const goTo = (d: string) => navigate(d === today ? "/" : dayPath(d))
@@ -114,6 +158,18 @@ export function DayScreen({ date }: { date: string }) {
           title={<span data-testid="day-title">{weekday(date)}, {monthDay(date)}</span>}
           right={
             <>
+              {state.kind === "ready" && (
+                <button
+                  type="button"
+                  aria-label={view === "all" ? "Show one question at a time" : "Show all questions"}
+                  aria-pressed={view === "all"}
+                  data-testid="toggle-view"
+                  onClick={() => setView(view === "all" ? "focus" : "all")}
+                  className={`rounded-full p-2.5 text-sage active:bg-sage-wash ${view === "all" ? "bg-sage-wash" : ""}`}
+                >
+                  {view === "all" ? <CollapseAll /> : <ExpandAll />}
+                </button>
+              )}
               <button type="button" aria-label="Previous day" onClick={() => goTo(prev)} className="rounded-full p-2.5 text-soft active:bg-sage-wash">
                 <ChevronLeft />
               </button>
@@ -145,34 +201,111 @@ export function DayScreen({ date }: { date: string }) {
         ) : state.kind === "missing" ? (
           <Empty title="You didn't write on this day." body="You can still start a page for it now." action={{ label: "Start a page", onClick: startPage }} />
         ) : (
-          <div className="space-y-14 animate-[settle_500ms_ease-out]" data-testid="day-page">
-            {state.entry.prompts.map((p) => (
-              <PromptCard
-                key={p.id}
-                prompt={p}
-                isToday={date === today}
-                autoFocus={focusId === p.id}
-                onRemove={() => removePrompt(p)}
-                onRegenerate={() => regenerate(p)}
-              />
-            ))}
-
-            <button type="button" onClick={addPrompt} data-testid="add-prompt" className="btn-quiet -mt-6 -ml-3">
-              <Plus className="size-4" /> Add your own question
-            </button>
-
-            <NotesCard date={date} initial={state.entry.notes} />
-          </div>
+          <DayCards
+            entry={state.entry}
+            date={date}
+            isToday={date === today}
+            view={view}
+            activeKey={activeKey}
+            focusId={focusId}
+            onOpen={open}
+            onActivate={setActiveKey}
+            onRemove={removePrompt}
+            onRegenerate={regenerate}
+            onAdd={addPrompt}
+          />
         )}
       </div>
     </div>
   )
 }
 
-function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
+type CardMode = "open" | "stacked" | "all"
+
+// Every card stays mounted under one parent (keyed), so moving between open
+// and stacked never drops what's being typed or its pending autosave.
+function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onActivate, onRemove, onRegenerate, onAdd }: {
+  entry: Entry
+  date: string
+  isToday: boolean
+  view: View
+  activeKey: string | null
+  focusId: number | null
+  onOpen: (key: string) => void
+  onActivate: (key: string) => void
+  onRemove: (p: EntryPrompt) => void
+  onRegenerate: (p: EntryPrompt) => void
+  onAdd: () => void
+}) {
+  const keys = [...entry.prompts.map(promptKey), NOTES_KEY]
+  const active = activeKey && keys.includes(activeKey) ? activeKey : keys[0]
+  const ordered = view === "all" ? keys : [active, ...keys.filter((k) => k !== active)]
+  const modeFor = (key: string): CardMode => (view === "all" ? "all" : key === active ? "open" : "stacked")
+  const byKey = new Map(entry.prompts.map((p) => [promptKey(p), p]))
+
+  return (
+    <div data-testid="day-page" data-view={view}>
+      <div className={view === "all" ? "space-y-4" : "flex flex-col"}>
+        {ordered.map((key) => {
+          const p = byKey.get(key)
+          return p ? (
+            <PromptCard
+              key={key}
+              prompt={p}
+              mode={modeFor(key)}
+              isToday={isToday}
+              autoFocus={focusId === p.id}
+              onOpen={() => onOpen(key)}
+              onActivate={() => onActivate(key)}
+              onRemove={() => onRemove(p)}
+              onRegenerate={() => onRegenerate(p)}
+            />
+          ) : (
+            <NotesCard
+              key={key}
+              date={date}
+              initial={entry.notes}
+              mode={modeFor(key)}
+              onOpen={() => onOpen(key)}
+              onActivate={() => onActivate(key)}
+            />
+          )
+        })}
+      </div>
+
+      <button type="button" onClick={onAdd} data-testid="add-prompt" className="btn-quiet mt-8 -ml-1">
+        <Plus className="size-4" /> Add your own question
+      </button>
+    </div>
+  )
+}
+
+function openCardClass(mode: CardMode) {
+  return mode === "open"
+    ? "day-card mb-5 px-[22px] pt-6 pb-6 motion-safe:animate-[rise_380ms_ease-out]"
+    : "day-card px-[22px] pt-[22px] pb-5 motion-safe:animate-[settle_400ms_ease-out]"
+}
+
+function StackedCard({ label, answered, onOpen, testId, kind }: { label: string; answered: boolean; onOpen: () => void; testId: string; kind?: string }) {
+  return (
+    <button type="button" onClick={onOpen} className="day-card-stacked" data-testid={testId} data-kind={kind} data-state="stacked">
+      <span
+        aria-hidden
+        className={`mt-[7px] size-[9px] shrink-0 rounded-full ${answered ? "bg-sage" : "border-[1.5px] border-faint"}`}
+      />
+      <span className="min-w-0 flex-1 truncate font-serif text-[17px] text-soft">{label}</span>
+      <span className="sr-only">{answered ? "Answered" : "Not answered yet"}</span>
+    </button>
+  )
+}
+
+function PromptCard({ prompt, mode, isToday, autoFocus, onOpen, onActivate, onRemove, onRegenerate }: {
   prompt: EntryPrompt
+  mode: CardMode
   isToday: boolean
   autoFocus: boolean
+  onOpen: () => void
+  onActivate: () => void
   onRemove: () => void
   onRegenerate: () => void
 }) {
@@ -191,8 +324,8 @@ function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
   )
 
   useEffect(() => {
-    if (autoFocus) bodyRef.current?.focus()
-  }, [autoFocus])
+    if (autoFocus && mode !== "stacked") bodyRef.current?.focus()
+  }, [autoFocus, mode])
 
   const confirmIfAnswered = (message: string, then: () => void) => () => {
     if (!response.trim() || window.confirm(message)) then()
@@ -219,8 +352,21 @@ function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
     <span className="text-soft">Your question</span>
   ) : null
 
+  if (mode === "stacked") {
+    const label = waitingForChatgpt
+      ? "ChatGPT hasn't written this one yet."
+      : prompt.status === "pending"
+        ? "Finding a question for you…"
+        : prompt.status === "failed"
+          ? "No question came through this time."
+          : (prompt.kind === "custom" ? body : prompt.body) || "Your own question"
+    return <StackedCard label={label} answered={!!response.trim()} onOpen={onOpen} testId="prompt-card" kind={prompt.kind} />
+  }
+
+  const questionSize = mode === "open" ? "text-[23px]" : "text-[20px]"
+
   return (
-    <section data-testid="prompt-card" data-kind={prompt.kind}>
+    <section className={openCardClass(mode)} data-testid="prompt-card" data-kind={prompt.kind} data-state={mode} onFocusCapture={onActivate}>
       {note && <p className="mb-2 text-[13px]">{note}</p>}
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
@@ -250,10 +396,10 @@ function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
               minRows={1}
               placeholder="What would you like to reflect on?"
               aria-label="Prompt"
-              className="writing text-[21px] leading-snug text-soft"
+              className={`writing ${questionSize} leading-snug text-soft`}
             />
           ) : (
-            <h2 className="font-serif text-[21px] leading-snug font-normal text-soft" data-testid="prompt-body">{prompt.body}</h2>
+            <h2 className={`font-serif ${questionSize} leading-snug font-normal text-soft`} data-testid="prompt-body">{prompt.body}</h2>
           )}
         </div>
         <button type="button" aria-label="Prompt options" onClick={() => setMenuOpen(true)} className="-mt-1 -mr-2.5 rounded-full p-2.5 text-soft/70 active:bg-sage-wash">
@@ -265,6 +411,7 @@ function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
         <AutoTextarea
           value={response}
           onChange={setResponse}
+          minRows={mode === "open" ? 7 : 2}
           placeholder="Write whatever comes…"
           aria-label={`Response to: ${prompt.body || "your prompt"}`}
           data-testid="prompt-response"
@@ -277,17 +424,29 @@ function PromptCard({ prompt, isToday, autoFocus, onRemove, onRegenerate }: {
   )
 }
 
-function NotesCard({ date, initial }: { date: string; initial: string }) {
+const NOTES_QUESTION = "Anything else on your mind?"
+
+function NotesCard({ date, initial, mode, onOpen, onActivate }: {
+  date: string
+  initial: string
+  mode: CardMode
+  onOpen: () => void
+  onActivate: () => void
+}) {
   const [notes, setNotes] = useState(initial)
   useAutosave(`notes-${date}`, notes, (v, { keepalive }) => api.patch(`/api/entries/${date}`, { entry: { notes: v } }, { keepalive }))
 
+  if (mode === "stacked") {
+    return <StackedCard label={NOTES_QUESTION} answered={!!notes.trim()} onOpen={onOpen} testId="notes-card" />
+  }
+
   return (
-    <section data-testid="notes-card">
-      <h2 className="font-serif text-[21px] leading-snug font-normal text-soft">Anything else on your mind?</h2>
+    <section className={openCardClass(mode)} data-testid="notes-card" data-state={mode} onFocusCapture={onActivate}>
+      <h2 className={`font-serif ${mode === "open" ? "text-[23px]" : "text-[20px]"} leading-snug font-normal text-soft`}>{NOTES_QUESTION}</h2>
       <AutoTextarea
         value={notes}
         onChange={setNotes}
-        minRows={4}
+        minRows={mode === "open" ? 7 : 2}
         className="writing mt-4"
         placeholder="Write freely…"
         aria-label="General thoughts"

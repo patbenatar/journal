@@ -75,6 +75,7 @@
 :root[data-time="dusk"]  { --horizon-a: #e2dcec; --horizon-b: #ebe3e3; }
 :root[data-time="night"] { --horizon-a: #d6dce9; --horizon-b: #e2e6ec; }
 @media (prefers-color-scheme: dark) {
+  .day-card, .day-card-stacked { box-shadow: 0 -1px 0 rgb(255 255 255 / 0.03), 0 12px 32px rgb(0 0 0 / 0.25); }
   :root[data-time="dawn"]  { --horizon-a: #2c2430; --horizon-b: #1b1d24; }
   :root[data-time="day"]   { --horizon-a: #1a2d35; --horizon-b: #152024; }
   :root[data-time="dusk"]  { --horizon-a: #262338; --horizon-b: #1a1b26; }
@@ -159,6 +160,17 @@
   /* Borderless, auto-growing writing area: your words in the book face. */
   .writing {
     @apply block w-full resize-none border-0 bg-transparent p-0 font-serif text-[18px] leading-[1.7] font-normal text-ink placeholder:text-faint placeholder:italic focus:outline-none focus:ring-0 focus-visible:outline-none;
+  }
+
+  /* The day page: one open card at a time, the rest stacked beneath it like
+     a soft pile of pages (each shows its top line; tap to bring it up). */
+  .day-card {
+    @apply rounded-[26px] bg-surface;
+    box-shadow: 0 1px 2px rgb(39 55 57 / 0.04), 0 12px 32px rgb(39 55 57 / 0.06);
+  }
+  .day-card-stacked {
+    @apply relative -mb-[50px] flex h-28 w-full items-start gap-3.5 rounded-[22px] border border-line/70 bg-surface px-5 pt-[18px] text-left last:mb-0;
+    box-shadow: 0 -6px 18px rgb(39 55 57 / 0.05);
   }
 
   .safe-top { padding-top: env(safe-area-inset-top); }

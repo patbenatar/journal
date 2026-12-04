@@ -49,3 +49,10 @@ export const Sparkle = ({ className = "size-3.5" }: P) => (
 export const Refresh = ({ className = "size-4" }: P) => (
   <svg {...base} className={className}><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>
 )
+// Expand every card / settle back to one.
+export const ExpandAll = ({ className = "size-5" }: P) => (
+  <svg {...base} className={className}><path d="m8 7 4-4 4 4M8 17l4 4 4-4M5 12h14" /></svg>
+)
+export const CollapseAll = ({ className = "size-5" }: P) => (
+  <svg {...base} className={className}><path d="m8 3 4 4 4-4M8 21l4-4 4 4M5 12h14" /></svg>
+)

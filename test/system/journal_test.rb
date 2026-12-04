@@ -11,6 +11,7 @@ class JournalTest < ApplicationSystemTestCase
     assert_selector "[data-testid=day-page]"
     assert_text "What am I grateful for today?"
     # The AI prompt is generated (fallback list in tests) and shown.
+    open_card "[data-testid=prompt-card][data-kind=random]"
     within "[data-testid=prompt-card][data-kind=random]" do
       assert_selector "[data-testid=prompt-body]"
       assert_selector "[data-testid=prompt-response]"
@@ -22,11 +23,13 @@ class JournalTest < ApplicationSystemTestCase
     sign_in_as(user)
 
     first("[data-testid=prompt-response]").fill_in(with: "Morning light")
+    open_card "[data-testid=notes-card]"
     find("[data-testid=notes]").fill_in(with: "A slow, good day")
     assert_saved
     assert_no_button "Save"
 
     visit "/"
+    find("[data-testid=toggle-view]").click
     assert_field "General thoughts", with: "A slow, good day"
     assert_equal "Morning light", first("[data-testid=prompt-response]").value
     assert_equal "Morning light", user.entries.first.entry_prompts.first.response
@@ -43,12 +46,13 @@ class JournalTest < ApplicationSystemTestCase
     assert_saved
 
     visit "/"
+    open_card "[data-testid=prompt-card][data-kind=custom]"
     assert_field "Prompt", with: "What surprised me?"
   end
 
   test "removing a prompt from today's page" do
     sign_in_as(create_user)
-    within(first("[data-testid=prompt-card]")) { click_on "Prompt options" }
+    within("[data-testid=prompt-card][data-state=open]") { click_on "Prompt options" }
     find("[data-testid=remove-prompt]").click
 
     assert_no_text "What am I grateful for today?"
@@ -66,6 +70,7 @@ class JournalTest < ApplicationSystemTestCase
     click_on "Past"
     find("[data-testid=history-row]", text: "Back then").click
     assert_current_path "/day/#{entry.date.iso8601}"
+    open_card "[data-testid=notes-card]"
     find("[data-testid=notes]").fill_in(with: "Back then, revisited")
     assert_saved
 
@@ -98,5 +103,38 @@ class JournalTest < ApplicationSystemTestCase
     assert_equal "Starting a new job", user.reload.personal_context
     page_for_yesterday = Entries::Open.call(user: user, date: user.today - 1)
     assert_includes page_for_yesterday.entry_prompts.map(&:body), "What did I learn today?"
+  end
+
+  test "one question is open at a time, and the rest wait in a stack" do
+    sign_in_as(create_user)
+
+    # Opens on the first unanswered question; the others are stacked.
+    assert_selector "[data-testid=prompt-card][data-state=open]", count: 1
+    assert_selector "[data-testid=prompt-card][data-state=open]", text: "What am I grateful for today?"
+    assert_selector "[data-testid=notes-card][data-state=stacked]"
+
+    find("[data-testid=prompt-card][data-state=stacked]", text: "How am I feeling right now").click
+    assert_selector "[data-testid=prompt-card][data-state=open]", text: "How am I feeling right now"
+    find("[data-testid=prompt-card][data-state=open] [data-testid=prompt-response]").fill_in(with: "Calm")
+    assert_saved
+
+    # What was typed survives moving the card back into the stack.
+    find("[data-testid=prompt-card][data-state=stacked]", text: "What am I grateful for today?").click
+    find("[data-testid=prompt-card][data-state=stacked]", text: "How am I feeling right now").click
+    assert_field "Response to: How am I feeling right now, and where do I notice it in my body?", with: "Calm"
+  end
+
+  test "show all questions opens every card, and the choice is remembered" do
+    sign_in_as(create_user)
+    find("[data-testid=toggle-view]").click
+
+    assert_no_selector "[data-state=stacked]"
+    assert_selector "[data-testid=prompt-response]", count: 3
+    assert_field "General thoughts"
+
+    visit "/"
+    assert_selector "[data-testid=day-page][data-view=all]"
+    click_on "Show one question at a time"
+    assert_selector "[data-testid=prompt-card][data-state=open]", count: 1
   end
 end

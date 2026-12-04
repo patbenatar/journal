@@ -55,6 +55,9 @@ keep the `js` service running or `npm run build`).
 - System tests run jobs inline. `Capybara.enable_aria_label` is on — icon buttons
   and the borderless writing areas are found by their `aria-label`.
 - `assert_saved` waits for the autosave indicator to say "Saved".
+- Day cards: `open_card(selector)` brings a stacked card up before you type in
+  it; target the open one with `[data-state=open]`. The test browser runs with
+  reduced motion (an animating card at opacity 0 counts as invisible).
 - Use `data-testid="…"` for anything a test must target unambiguously.
 
 ---
@@ -96,8 +99,13 @@ keep the `js` service running or `npm run build`).
   - Type: **Literata** (self-hosted, `public/fonts`) for questions and the user's
     writing; **Lexend** light for UI. Questions sit in `text-soft`, the user's
     words in `text-ink`.
-  - The day is one continuous page, not a stack of cards; space separates
-    sections. Grouped settings/history rows use `.group-surface`.
+  - The day page shows one question at a time: the open card (`.day-card`)
+    on top, the rest stacked beneath it (`.day-card-stacked`, each showing its
+    first line; tap to bring it up). The icon beside the date opens every card
+    at once; the choice is kept per device in localStorage. All cards stay
+    mounted under one parent (`DayCards`) so switching never drops typing.
+    Writing areas grow with their content; never an inner scrollbar. Grouped
+    settings/history rows use `.group-surface`.
   - Copy is sentence case and gentle: no all-caps labels, no middle-dot meta
     strings, no exclamation marks. Errors say what happened and what to do.
   - The one bold element is the `.horizon` glow, tinted by time of day
