@@ -8,7 +8,7 @@
       <div class="horizon" aria-hidden="true"></div>
       <main class="app-shell app-gutter safe-top safe-bottom relative flex min-h-dvh flex-col justify-center py-12">
         <div class="mb-10">
-          <%= image_tag "/icon.svg", alt: "", class: "mb-8 size-14 rounded-[18px]" %>
+          <%= image_tag "/icons/v2/icon.svg", alt: "", class: "mb-8 size-14 rounded-[18px]" %>
           <h1 class="font-serif text-[34px] leading-[1.15] font-light text-ink"><%= content_for(:heading) || "Welcome back" %></h1>
           <% if content_for?(:subheading) %>
             <p class="mt-3 text-[16px] leading-relaxed text-soft"><%= yield :subheading %></p>
