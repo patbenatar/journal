@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Journal: a sun resting on still water. A pure white glyph on a near-black
+       ground: iOS tinted/clear icons are built from luminance, so the ground
+       turns to clear glass and the glyph stays crisp. The glyph's bounding box
+       (y 132–381) is centred on the 512 canvas. -->
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1d1b"/>
+      <stop offset="1" stop-color="#050b0a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#ground)"/>
+  <path d="M136 252a120 120 0 0 1 240 0z" fill="#ffffff"/>
+  <g stroke="#ffffff" stroke-linecap="round" fill="none">
+    <line x1="96" y1="278" x2="416" y2="278" stroke-width="26"/>
+    <line x1="160" y1="326" x2="352" y2="326" stroke-width="22" opacity="0.8"/>
+    <line x1="208" y1="372" x2="304" y2="372" stroke-width="18" opacity="0.6"/>
+  </g>
+</svg>
