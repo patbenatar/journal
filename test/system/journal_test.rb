@@ -80,7 +80,7 @@ class JournalTest < ApplicationSystemTestCase
   test "a missing past day can be started" do
     user = create_user
     sign_in_as(user)
-    click_on "Previous day"
+    visit "/day/#{(user.today - 1).iso8601}"
 
     assert_text "You didn't write on this day."
     click_on "Start a page"
@@ -181,5 +181,35 @@ class JournalTest < ApplicationSystemTestCase
     answer.send_keys(:backspace, :backspace)
     assert_saved
     assert_in_delta before, scroll_y.(), 60 # shrinking may settle by a line, never a jump
+  end
+
+  test "writing areas fit their text after switching views" do
+    sign_in_as(create_user)
+    find("[data-testid=add-prompt]").click
+    within("[data-testid=prompt-card][data-kind=custom][data-state=open]") do
+      fill_in "Prompt", with: "What part of my inner world do I wish someone could see and understand without me having to explain it?"
+      fill_in "Response to: your prompt", with: "My grief. I wish I could fully see it, let alone others."
+    end
+    assert_saved
+
+    heights = lambda do
+      page.evaluate_script(<<~JS)
+        Array.from(document.querySelectorAll("[data-kind=custom] textarea")).map((t) => t.getBoundingClientRect().height)
+      JS
+    end
+    find("[data-testid=toggle-view]").click
+    assert_selector "[data-testid=day-page][data-view=all]"
+    switched = heights.()
+
+    visit "/" # the same view, laid out fresh
+    assert_selector "[data-testid=day-page][data-view=all]"
+    assert_equal heights.(), switched
+  end
+
+  test "adding your own question opens it with the cursor in it" do
+    sign_in_as(create_user)
+    find("[data-testid=add-prompt]").click
+    assert_selector "[data-testid=prompt-card][data-kind=custom][data-state=open]"
+    assert_equal "Prompt", page.evaluate_script("document.activeElement.getAttribute('aria-label')")
   end
 end

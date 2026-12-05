@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react"
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react"
 
 type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value"> & {
   value: string
@@ -15,13 +15,13 @@ export const AutoTextarea = forwardRef<HTMLTextAreaElement, Props>(function Auto
   useImperativeHandle(ref, () => el.current!)
 
   // Fit the height to the text without moving the page. Growing never needs
-  // the box collapsed first; shrinking does, and collapsing it for a moment
-  // shortens the page, so the browser clamps the scroll position and the
-  // writer gets thrown up the page. Restore it if that happened.
-  useLayoutEffect(() => {
+  // the box collapsed first; a full re-measure does, and collapsing it for a
+  // moment shortens the page, so the browser clamps the scroll position and
+  // the writer gets thrown up the page — restore it if that happened.
+  const fit = (full: boolean) => {
     const t = el.current
     if (!t) return
-    if (t.scrollHeight > t.clientHeight) {
+    if (!full && t.scrollHeight > t.clientHeight) {
       t.style.height = `${t.scrollHeight}px`
       return
     }
@@ -29,7 +29,25 @@ export const AutoTextarea = forwardRef<HTMLTextAreaElement, Props>(function Auto
     t.style.height = "auto"
     t.style.height = `${t.scrollHeight}px`
     if (window.scrollY !== y) window.scrollTo(0, y)
-  }, [value])
+  }
+
+  // Typing: grow cheaply; deleting falls through to a full re-measure.
+  useLayoutEffect(() => fit(false), [value])
+  // A new size or minimum (e.g. a card switching views) needs a full re-measure.
+  useLayoutEffect(() => fit(true), [minRows, className])
+  // So does a change of width (rotation, layout changes).
+  useEffect(() => {
+    const t = el.current
+    if (!t) return
+    let width = t.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (t.clientWidth === width) return
+      width = t.clientWidth
+      fit(true)
+    })
+    ro.observe(t)
+    return () => ro.disconnect()
+  }, [])
 
   return (
     <textarea

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { api, ApiError, type Entry, type EntryPrompt } from "../lib/api"
-import { addDays, monthDay, relativeLabel, todayIso, weekday } from "../lib/dates"
-import { greeting } from "../lib/timeOfDay"
-import { dayPath, navigate } from "../lib/router"
+import { monthDay, todayIso, weekday } from "../lib/dates"
+import { navigate } from "../lib/router"
 import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
-import { ChevronLeft, ChevronRight, CollapseAll, Dots, ExpandAll, Plus, Refresh, Sparkle } from "../components/Icons"
+import { CollapseAll, Dots, ExpandAll, Plus, Refresh, Sparkle } from "../components/Icons"
 import { ScreenHeader } from "../components/ScreenHeader"
 import { ActionSheet, type SheetAction } from "../components/Sheet"
 
@@ -54,7 +53,6 @@ const SLOW_POLL_MS = 30_000
 
 export function DayScreen({ date }: { date: string }) {
   const [state, setState] = useState<State>({ kind: "loading" })
-  const [focusId, setFocusId] = useState<number | null>(null)
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const [view, setView] = useDayView()
   const today = todayIso()
@@ -114,11 +112,21 @@ export function DayScreen({ date }: { date: string }) {
     }
   }
 
+  // A new question of your own opens with the cursor in it. The keyboard has
+  // to be raised during the tap, before the request returns, so a stand-in
+  // field holds it until the card exists.
   const addPrompt = async () => {
-    const created = await api.post<EntryPrompt>(`/api/entries/${date}/prompts`, { entry_prompt: { body: "" } })
-    updatePrompts((ps) => [...ps, created])
-    setActiveKey(promptKey(created))
-    setFocusId(created.id)
+    const holder = holdKeyboard()
+    try {
+      const created = await api.post<EntryPrompt>(`/api/entries/${date}/prompts`, { entry_prompt: { body: "" } })
+      flushSync(() => {
+        updatePrompts((ps) => [...ps, created])
+        setActiveKey(promptKey(created))
+      })
+      focusCard(promptKey(created))
+    } finally {
+      holder.remove()
+    }
   }
 
   const removePrompt = async (prompt: EntryPrompt) => {
@@ -145,6 +153,10 @@ export function DayScreen({ date }: { date: string }) {
   // right here rather than in an effect.
   const open = (key: string) => {
     flushSync(() => setActiveKey(key))
+    focusCard(key)
+  }
+
+  const focusCard = (key: string) => {
     const card = document.querySelector<HTMLElement>(`[data-card-key="${key}"]`)
     if (!card) return
     const field = card.querySelector<HTMLTextAreaElement>("[data-focus-target]")
@@ -157,21 +169,19 @@ export function DayScreen({ date }: { date: string }) {
     window.scrollTo({ top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - 16), behavior: reduce ? "auto" : "smooth" })
   }
 
-  const prev = addDays(date, -1)
-  const next = addDays(date, 1)
-  const goTo = (d: string) => navigate(d === today ? "/" : dayPath(d))
-  const kicker = date === today ? greeting() : relativeLabel(date) ?? "Looking back"
 
   return (
     <div className="relative">
       <div className="horizon" aria-hidden />
       <div className="app-shell app-gutter relative pb-40">
         <ScreenHeader
-          kicker={kicker}
           title={<span data-testid="day-title">{weekday(date)}, {monthDay(date)}</span>}
           right={
-            <>
-              {state.kind === "ready" && (
+            state.kind === "ready" && (
+              <>
+                <button type="button" aria-label="Add your own question" data-testid="add-prompt" onClick={addPrompt} className="rounded-full p-2.5 text-sage active:bg-sage-wash">
+                  <Plus />
+                </button>
                 <button
                   type="button"
                   aria-label={view === "all" ? "Show one question at a time" : "Show all questions"}
@@ -182,28 +192,10 @@ export function DayScreen({ date }: { date: string }) {
                 >
                   {view === "all" ? <CollapseAll /> : <ExpandAll />}
                 </button>
-              )}
-              <button type="button" aria-label="Previous day" onClick={() => goTo(prev)} className="rounded-full p-2.5 text-soft active:bg-sage-wash">
-                <ChevronLeft />
-              </button>
-              <button
-                type="button"
-                aria-label="Next day"
-                onClick={() => goTo(next)}
-                disabled={next > today}
-                className="rounded-full p-2.5 text-soft active:bg-sage-wash disabled:opacity-25"
-              >
-                <ChevronRight />
-              </button>
-            </>
+              </>
+            )
           }
         />
-
-        {date !== today && !isFuture && (
-          <button type="button" onClick={() => navigate("/")} className="btn-quiet -mt-2 mb-4 -ml-3">
-            Return to today
-          </button>
-        )}
 
         {isFuture ? (
           <Empty title="This day hasn't arrived yet." action={{ label: "Return to today", onClick: () => navigate("/") }} />
@@ -220,12 +212,10 @@ export function DayScreen({ date }: { date: string }) {
             isToday={date === today}
             view={view}
             activeKey={activeKey}
-            focusId={focusId}
             onOpen={open}
             onActivate={setActiveKey}
             onRemove={removePrompt}
             onRegenerate={regenerate}
-            onAdd={addPrompt}
           />
         )}
       </div>
@@ -237,18 +227,16 @@ type CardMode = "open" | "stacked" | "all"
 
 // Every card stays mounted under one parent (keyed), so moving between open
 // and stacked never drops what's being typed or its pending autosave.
-function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onActivate, onRemove, onRegenerate, onAdd }: {
+function DayCards({ entry, date, isToday, view, activeKey, onOpen, onActivate, onRemove, onRegenerate }: {
   entry: Entry
   date: string
   isToday: boolean
   view: View
   activeKey: string | null
-  focusId: number | null
   onOpen: (key: string) => void
   onActivate: (key: string) => void
   onRemove: (p: EntryPrompt) => void
   onRegenerate: (p: EntryPrompt) => void
-  onAdd: () => void
 }) {
   const keys = [...entry.prompts.map(promptKey), NOTES_KEY]
   const active = activeKey && keys.includes(activeKey) ? activeKey : keys[0]
@@ -271,7 +259,6 @@ function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onAc
               mode={modeFor(key)}
               endsPile={key === aboveOpen}
               isToday={isToday}
-              autoFocus={focusId === p.id}
               onOpen={() => onOpen(key)}
               onActivate={() => onActivate(key)}
               onRemove={() => onRemove(p)}
@@ -290,10 +277,6 @@ function DayCards({ entry, date, isToday, view, activeKey, focusId, onOpen, onAc
           )
         })}
       </div>
-
-      <button type="button" onClick={onAdd} data-testid="add-prompt" className="btn-quiet mt-8 -ml-1">
-        <Plus className="size-4" /> Add your own question
-      </button>
     </div>
   )
 }
@@ -328,12 +311,11 @@ function StackedCard({ cardKey, label, answered, endsPile, onOpen, testId, kind 
   )
 }
 
-function PromptCard({ prompt, mode, endsPile, isToday, autoFocus, onOpen, onActivate, onRemove, onRegenerate }: {
+function PromptCard({ prompt, mode, endsPile, isToday, onOpen, onActivate, onRemove, onRegenerate }: {
   prompt: EntryPrompt
   mode: CardMode
   endsPile: boolean
   isToday: boolean
-  autoFocus: boolean
   onOpen: () => void
   onActivate: () => void
   onRemove: () => void
@@ -353,9 +335,6 @@ function PromptCard({ prompt, mode, endsPile, isToday, autoFocus, onOpen, onActi
       : Promise.resolve(),
   )
 
-  useEffect(() => {
-    if (autoFocus && mode !== "stacked") bodyRef.current?.focus()
-  }, [autoFocus, mode])
 
   const confirmIfAnswered = (message: string, then: () => void) => () => {
     if (!response.trim() || window.confirm(message)) then()
@@ -516,4 +495,16 @@ function PageSkeleton() {
       ))}
     </div>
   )
+}
+
+// Focuses an invisible field during a tap so iOS raises the keyboard; the
+// caller moves focus to the real field once it exists, then removes this.
+function holdKeyboard() {
+  const el = document.createElement("textarea")
+  el.setAttribute("aria-hidden", "true")
+  el.tabIndex = -1
+  Object.assign(el.style, { position: "fixed", top: "0", left: "0", width: "1px", height: "1px", opacity: "0", fontSize: "16px", border: "0", padding: "0" })
+  document.body.appendChild(el)
+  el.focus({ preventScroll: true })
+  return el
 }
