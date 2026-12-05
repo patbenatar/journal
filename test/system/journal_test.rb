@@ -212,4 +212,12 @@ class JournalTest < ApplicationSystemTestCase
     assert_selector "[data-testid=prompt-card][data-kind=custom][data-state=open]"
     assert_equal "Prompt", page.evaluate_script("document.activeElement.getAttribute('aria-label')")
   end
+
+  test "the saved indicator shows briefly, then fades away" do
+    sign_in_as(create_user)
+    find("[data-testid=prompt-card][data-state=open] [data-testid=prompt-response]").fill_in(with: "Quiet")
+    assert_selector "[data-testid=save-status][data-status=saved]", text: "Saved"
+    assert_no_selector "[data-testid=save-status]", wait: 3 # faded out (opacity 0)
+    assert_selector "[data-testid=save-status][data-status=saved]", visible: :all
+  end
 end

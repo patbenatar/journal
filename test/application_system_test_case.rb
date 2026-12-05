@@ -54,6 +54,7 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   end
 
   def assert_saved
-    assert_selector "[data-testid=save-status][data-status=saved]", wait: 8
+    # The indicator fades out a moment after saving; its status stays in the DOM.
+    assert_selector "[data-testid=save-status][data-status=saved]", visible: :all, wait: 8
   end
 end
