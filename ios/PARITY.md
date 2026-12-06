@@ -1,0 +1,37 @@
+# Native app ↔ web parity checklist
+
+The iOS app must do everything the web app does, adapted to iOS conventions.
+Every new web feature needs its native counterpart: add it here.
+
+Legend: `[API][App]` (`x` done, `-` not needed).
+
+## Account
+- [x][x] Sign in (email + password → device token)
+- [-][x] Create an account, reset a password (hand off to the web pages)
+- [-][x] Change email or password (hands off to the web page)
+- [x][x] Sign out (revokes this device's token)
+
+## Today / a day's page
+- [x][x] Today laid out on first open; the date as the title
+- [x][x] One question open at a time, stacked cards above and below, order kept
+- [x][x] Opening a card focuses its writing and scrolls to it
+- [x][x] Show all questions (remembered per device)
+- [x][x] Autosave every field (debounce, one in flight, retry, flush on background)
+- [x][x] Add your own question; edit its text
+- [x][x] Remove a question (confirm when answered)
+- [x][x] Ask for a different fresh question; try again after a failure
+- [x][x] Fresh question being written (shimmer, polling)
+- [x][x] Waiting for ChatGPT, and "Don't wait, write one now"
+- [x][x] Notes ("Anything else on your mind?")
+- [x][x] A future day; a past day with no page ("Start a page")
+
+## Past days
+- [x][x] Pages by month, newest first, with excerpt and counts; load more
+- [x][x] Open a past day; go to any date
+
+## Settings
+- [x][x] Questions for every day: add, edit, remove, reorder
+- [x][x] Fresh questions: add, edit, remove, reorder
+- [x][x] Who writes fresh questions (this app / your ChatGPT)
+- [x][x] ChatGPT setup steps with copy buttons; connections; disconnect
+- [x][x] About you (autosaved); "Use my recent pages too"

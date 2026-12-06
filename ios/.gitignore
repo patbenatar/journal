@@ -1,0 +1,12 @@
+Journal.xcodeproj/
+TestResults.xcresult/
+screenshots/
+motion-frames/
+motion.mp4
+motion.log
+xcodebuild.log
+archive.log
+export-*.log
+ExportOptions-*.plist
+build/
+DerivedData/

@@ -1,0 +1,56 @@
+# XcodeGen spec — the .xcodeproj is GENERATED from this (never hand-edit or
+# commit the project). CI runs `xcodegen generate` first; see
+# .github/workflows/ios.yml and ios/README.md.
+name: Journal
+options:
+  bundleIdPrefix: com.giantcola
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: G6E8DB25NV
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Journal:
+    type: application
+    platform: iOS
+    sources: [Journal]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.giantcola.journal
+        INFOPLIST_FILE: Journal/Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1"
+        # The API host; overridable at launch with the JOURNAL_API_BASE_URL env var.
+        JOURNAL_API_BASE_URL: https://journal.giantcola.app
+    # Password autofill for journal.giantcola.app accounts; the server half
+    # is /.well-known/apple-app-site-association.
+    entitlements:
+      path: Journal/Resources/Journal.entitlements
+      properties:
+        com.apple.developer.associated-domains:
+          - webcredentials:journal.giantcola.app
+  JournalTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [JournalTests]
+    dependencies:
+      - target: Journal
+  JournalUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [JournalUITests]
+    dependencies:
+      - target: Journal
+schemes:
+  Journal:
+    build:
+      targets:
+        Journal: all
+    test:
+      targets: [JournalTests, JournalUITests]

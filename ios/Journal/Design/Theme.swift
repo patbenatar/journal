@@ -1,0 +1,81 @@
+import SwiftUI
+import UIKit
+
+// "Still water": the web app's palette (app/assets/tailwind/application.css),
+// with its dark "night lake" set. Questions and writing are set in New York,
+// Apple's serif (the native counterpart to the web's Literata); everything
+// else is SF in light weights.
+
+extension Color {
+    private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(UIColor { traits in UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light) })
+    }
+
+    /// The page: mist by day, deep lake at night.
+    static let base = dynamic(0xEDF1EF, 0x11181A)
+    static let surface = dynamic(0xF7F9F8, 0x182326)
+    /// The user's words.
+    static let ink = dynamic(0x273739, 0xD8E2DF)
+    /// Questions, secondary text.
+    static let soft = dynamic(0x586B6D, 0x9AADAB)
+    /// Placeholders, quiet controls.
+    static let faint = dynamic(0x8D9C9D, 0x62716F)
+    static let line = dynamic(0xD6DFDC, 0x253236)
+    /// The one action color.
+    static let sage = dynamic(0x466E66, 0x8DBCB0)
+    static let sageWash = dynamic(0xDDE8E4, 0x1D2E2C)
+    /// Questions written for you (AI).
+    static let dusk = dynamic(0x635E9B, 0xAAA5DA)
+    static let duskWash = dynamic(0xE4E2F0, 0x22213A)
+    /// Removing things.
+    static let rose = dynamic(0xA5534F, 0xD78F8A)
+}
+
+extension UIColor {
+    convenience init(hex: UInt32, alpha: CGFloat = 1) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                  blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+}
+
+extension Font {
+    /// A question, or the day's title.
+    static func serif(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight, design: .serif)
+    }
+
+    /// The user's writing.
+    static let writing = Font.system(size: 18, weight: .regular, design: .serif)
+}
+
+/// A day card's surface: soft, lifted, never loud.
+struct CardSurface: ViewModifier {
+    var radius: CGFloat = 26
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
+            .background(Color.surface, in: .rect(cornerRadius: radius, style: .continuous))
+            .shadow(color: .black.opacity(scheme == .dark ? 0.25 : 0.05), radius: 16, y: 10)
+    }
+}
+
+extension View {
+    func cardSurface(radius: CGFloat = 26) -> some View { modifier(CardSurface(radius: radius)) }
+}
+
+/// The app's motion: calm springs, and none at all with Reduce Motion.
+enum Motion {
+    static let card = Animation.spring(duration: 0.45, bounce: 0.12)
+    static let gentle = Animation.easeInOut(duration: 0.35)
+
+    @MainActor static func animate(_ reduceMotion: Bool, _ animation: Animation = card, _ body: () -> Void) {
+        if reduceMotion {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t, body)
+        } else {
+            withAnimation(animation, body)
+        }
+    }
+}

@@ -1,0 +1,51 @@
+# Journal for iOS
+
+Native SwiftUI app (iOS 26+), backed by the same JSON API as the web app
+(`/api`, `app/controllers/api`), signed in with a per-device bearer token
+(`POST /api/session` → `ApiToken`).
+
+- The Xcode project is **generated** by [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+  from `project.yml`: run `xcodegen generate` in `ios/`; never hand-edit or
+  commit `Journal.xcodeproj`.
+- Built and tested on GitHub Actions macOS runners (`.github/workflows/ios.yml`),
+  so no Mac is required. Each run uploads a **screenshot of every screen**
+  (`ios-screenshots`: UI tests run against fixtures, `-ui-testing`, so they need
+  no server), including the horizon at six times of day, light and dark, and
+  frames of the motion tests (`ios-motion`).
+- Every push to `main` that touches `ios/` is signed and uploaded to
+  **TestFlight** (`.github/workflows/testflight.yml`) once the App Store Connect
+  secrets exist (below). The build number is the workflow run number.
+- The API host comes from `JOURNAL_API_BASE_URL` (build setting / Info.plist,
+  overridable by env var at launch).
+- Parity with the web app: `ios/PARITY.md`.
+
+## Design
+
+The web app's "still water" design, made native:
+
+- Same palette (light mist / dark "night lake"), as dynamic colors in
+  `Design/Theme.swift`. Questions and writing are set in New York (Apple's
+  serif, in place of the web's Literata); everything else is SF.
+- The day page works the same way: one question open, floating between a pile
+  of stacked cards above and below, cards never change order, writing grows
+  with no inner scrollbar, "show all" remembered per device.
+- Past days and Settings sit behind one Liquid Glass button in the corner
+  (Past days pushes; Settings is a sheet). The button steps aside while typing.
+- **The horizon** (`Design/Horizon.swift`) follows the real time of day: a sky
+  over still water whose colours drift slowly, a sun (or moon) on its arc
+  laying a broken path of light on the water, and stars at night. It holds
+  still with Reduce Motion. `Sky` is the pure, unit-tested model; tests pin the
+  hour with `-ui-hour`.
+
+## TestFlight setup (one time)
+
+Uses the same Apple Developer team as MealMate (`G6E8DB25NV`).
+
+1. Register the bundle ID `com.giantcola.journal` with the **Associated
+   Domains** capability.
+2. Create the app in App Store Connect with that bundle ID, and an internal
+   TestFlight group.
+3. Add three repository secrets (Settings → Secrets and variables → Actions):
+   `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the contents of the `.p8`
+   file). The key needs the **Admin** role so cloud signing can manage the
+   distribution certificate and profile. MealMate's key can be reused.

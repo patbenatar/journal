@@ -1,0 +1,85 @@
+import XCTest
+
+/// Today's page: one question open at a time, in a fixed order.
+final class DayTests: JournalUITestCase {
+    func testOpensOnTheFirstUnansweredQuestion() {
+        let app = waitForToday(launch())
+        XCTAssertTrue(el(app, "response-2").exists, "question 2 is the first without an answer")
+        XCTAssertTrue(app.buttons["stacked-prompt-1"].exists, "question 1 waits in the pile above")
+        XCTAssertTrue(app.buttons["stacked-prompt-3"].exists)
+        XCTAssertTrue(app.buttons["stacked-notes"].exists)
+        snap("day-light")
+
+        app.terminate()
+        waitForToday(launch(dark: true, hour: 21.5))
+        snap("day-dark")
+    }
+
+    func testOpeningACardFocusesItAndSaves() {
+        let app = waitForToday(launch())
+        app.buttons["stacked-prompt-3"].tap()
+        let response = el(app, "response-3")
+        XCTAssertTrue(response.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "opening a card raises the keyboard")
+        XCTAssertTrue(app.buttons["stacked-prompt-2"].exists, "the card that was open goes back to its place")
+        snap("day-card-opened")
+
+        response.typeText("I hope they'd just sit with me.")
+        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5), "writing saves by itself")
+        snap("day-saved")
+        XCTAssertFalse(app.buttons["corner-menu"].exists, "the menu steps aside while typing")
+    }
+
+    func testShowAllAndBack() {
+        let app = waitForToday(launch())
+        app.buttons["toggle-view"].tap()
+        for id in ["response-1", "response-2", "response-3", "notes"] {
+            XCTAssertTrue(el(app, id).waitForExistence(timeout: 5), "\(id) is open")
+        }
+        XCTAssertFalse(app.buttons["stacked-prompt-1"].exists)
+        snap("day-all-open")
+        app.buttons["toggle-view"].tap()
+        XCTAssertTrue(app.buttons["stacked-prompt-1"].waitForExistence(timeout: 5))
+    }
+
+    func testAddingYourOwnQuestion() {
+        let app = waitForToday(launch())
+        app.buttons["add-prompt"].tap()
+        let body = el(app, "prompt-body-501")
+        XCTAssertTrue(body.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        body.typeText("What do I want from this weekend?")
+        snap("day-own-question")
+    }
+
+    func testRemovingAQuestion() {
+        let app = waitForToday(launch())
+        app.buttons["stacked-prompt-3"].tap()
+        let options = app.buttons["prompt-options-3"]
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        XCTAssertTrue(app.buttons["Ask for a different question"].waitForExistence(timeout: 5))
+        snap("day-question-options")
+        app.buttons["Remove from today's page"].tap()
+        XCTAssertTrue(el(app, "prompt-card-3").waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["stacked-prompt-3"].exists)
+    }
+
+    func testWaitingForChatGPT() {
+        let app = waitForToday(launch(["-ui-scenario", "waiting"]))
+        app.buttons["stacked-prompt-3"].tap()
+        XCTAssertTrue(el(app, "prompt-waiting").waitForExistence(timeout: 5))
+        app.buttons["prompt-options-3"].tap()
+        XCTAssertTrue(app.buttons["Don't wait, write one now"].waitForExistence(timeout: 5))
+        snap("day-waiting-for-chatgpt")
+        app.buttons["Don't wait, write one now"].tap()
+        XCTAssertTrue(el(app, "prompt-pending").waitForExistence(timeout: 5))
+    }
+
+    func testAQuestionBeingWritten() {
+        let app = waitForToday(launch(["-ui-scenario", "pending"]))
+        app.buttons["stacked-prompt-3"].tap()
+        XCTAssertTrue(el(app, "prompt-pending").waitForExistence(timeout: 5))
+        snap("day-question-pending")
+    }
+}

@@ -1,0 +1,90 @@
+name: iOS
+
+# macOS runner minutes cost ~10x Linux, so only run when the app (or its API) changes.
+on:
+  push:
+    branches: [ main ]
+    paths: [ "ios/**", ".github/workflows/ios.yml" ]
+  pull_request:
+    paths: [ "ios/**", ".github/workflows/ios.yml" ]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen generate
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 17 Pro') or x['name'].startswith('iPhone 16 Pro')]; print(c[0]['udid'])")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild test -project Journal.xcodeproj -scheme Journal \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath TestResults.xcresult \
+            -skip-testing:JournalUITests/MotionTests \
+            CODE_SIGNING_ALLOWED=NO | tee xcodebuild.log | grep -E "error:|warning: |Test Case|Executed|BUILD|\*\*" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
+
+      - name: Record motion tests
+        if: always()
+        run: |
+          UDID=${{ steps.sim.outputs.udid }}
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          START=$(python3 -c 'import time; print(time.time())')
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force motion.mp4 &
+          REC=$!
+          sleep 2
+          # Prefix each log line with seconds since recording began, so a
+          # test's frames can be found by their timestamps.
+          xcodebuild test-without-building -project Journal.xcodeproj -scheme Journal \
+            -destination "id=$UDID" -only-testing:JournalUITests/MotionTests \
+            CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | python3 -u -c 'import sys,time; s=float(sys.argv[1]); [print(f"{time.time()-s:7.2f} {l}", end="") for l in sys.stdin]' "$START" > motion.log || true
+          kill -INT $REC; wait $REC || true
+          grep -E "Test Case.*(started|passed|failed)" motion.log || true
+          swift scripts/extract_frames.swift motion.mp4 motion-frames 8 || true
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p screenshots
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path screenshots || true
+          ls screenshots | head -50
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: ios/screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-motion
+          path: |
+            ios/motion-frames
+            ios/motion.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-build-log
+          path: ios/xcodebuild.log

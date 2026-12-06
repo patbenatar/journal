@@ -1,0 +1,303 @@
+import SwiftUI
+import UIKit
+
+/// Settings, as a sheet over today's page.
+struct SettingsView: View {
+    @Environment(Session.self) private var session
+    @Environment(SaveCenter.self) private var saves
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var model: SettingsModel?
+    @State private var confirmingSignOut = false
+    @State private var disconnecting: Connection?
+    @State private var copied: String?
+    @FocusState private var focusedTemplate: Int?
+
+    static let scheduledTask = "Every morning, use my Journal app: call get_todays_questions, then write one fresh journaling question for each open slot, following that slot's instructions and drawing on what you know about me and what I've been working through lately. Don't repeat recent questions. Save them with submit_todays_questions, then reply with one word: Done."
+
+    static let chatgptAsk = "For my journaling app: summarize what you know about what I've been dealing with lately — themes from therapy, stresses, goals, relationships, and what I'm working on. Write it as notes in the second person, under 300 words."
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let model, let me = session.me {
+                    form(model: model, me: me)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .background(Color.base.ignoresSafeArea())
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") {
+                        Task { await model?.flush() }
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("settings-done")
+                }
+            }
+        }
+        .task {
+            if model == nil { model = SettingsModel(session: session, center: saves) }
+            await model?.load()
+        }
+        .confirmationDialog("Sign out of your journal on this iPhone?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+        }
+        .alert("Disconnect \(disconnecting?.name ?? "ChatGPT")?", isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } })) {
+            Button("Disconnect", role: .destructive) {
+                if let c = disconnecting { Task { await model?.disconnect(c) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It won't be able to write your questions until you connect it again.")
+        }
+    }
+
+    // MARK: The form
+
+    private func form(model: SettingsModel, me: Me) -> some View {
+        List {
+            templateSection(model: model, kind: .fixed,
+                            title: "Questions for every day",
+                            hint: "These appear on every page, just as you write them.",
+                            placeholder: "For example: What am I grateful for today?",
+                            add: "Add a question")
+            templateSection(model: model, kind: .random,
+                            title: "Fresh questions",
+                            hint: "Each morning, a new question is written for each of these. Describe what you'd like it to explore. Changes start with your next new page.",
+                            placeholder: "For example: noticing how I'm handling stress at work",
+                            add: "Add a fresh question")
+            if !me.aiConfigured {
+                Section {} footer: {
+                    Text("Fresh questions are coming from a built-in list until AI is set up on the server.")
+                }
+            }
+
+            questionWriter(model: model, me: me)
+            aboutYou(model: model, me: me)
+
+            Section("Account") {
+                LabeledContent("Signed in as", value: me.email)
+                    .accessibilityIdentifier("settings-email")
+                Button("Change email or password") { openURL(AppEnvironment.webURL("/users/edit")) }
+                Button("Sign out", role: .destructive) { confirmingSignOut = true }
+                    .accessibilityIdentifier("sign-out")
+            }
+            .listRowBackground(Color.surface)
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: model.focusTemplate) { _, id in
+            guard let id else { return }
+            focusedTemplate = id
+            model.focusTemplate = nil
+        }
+        .overlay {
+            if model.failed {
+                EmptyPage(title: "Your settings didn't load.", message: "Check your connection, then try again.", action: "Try again") {
+                    Task { await model.load() }
+                }
+                .padding(.horizontal, 24)
+                .background(Color.base)
+            }
+        }
+    }
+
+    private func templateSection(model: SettingsModel, kind: PromptKind, title: String, hint: String, placeholder: String, add: String) -> some View {
+        Section {
+            ForEach(model.templates(kind)) { template in
+                TextField(placeholder, text: Binding(get: { template.body }, set: { model.setBody(template.id, $0) }), axis: .vertical)
+                    .font(.serif(17))
+                    .foregroundStyle(Color.ink)
+                    .lineLimit(1...)
+                    .focused($focusedTemplate, equals: template.id)
+                    .accessibilityLabel(kind == .fixed ? "Daily question" : "Fresh question instructions")
+                    .accessibilityIdentifier("template-\(template.id)")
+            }
+            .onDelete { offsets in
+                let doomed = offsets.map { model.templates(kind)[$0] }
+                Task { for t in doomed { await model.remove(t) } }
+            }
+            .onMove { source, destination in
+                Task { await model.move(kind, from: source, to: destination) }
+            }
+            Button(add, systemImage: "plus") { Task { await model.add(kind) } }
+                .accessibilityIdentifier("add-\(kind.rawValue)")
+        } header: {
+            if kind == .random {
+                Label(title, systemImage: "sparkle").labelStyle(TrailingIconLabelStyle(tint: .dusk))
+            } else {
+                Text(title)
+            }
+        } footer: {
+            Text(hint)
+        }
+        .listRowBackground(Color.surface)
+    }
+
+    private func questionWriter(model: SettingsModel, me: Me) -> some View {
+        Section {
+            ForEach(FreshQuestionSource.allCases, id: \.self) { source in
+                Button {
+                    Task { await model.setSource(source) }
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(source == .app ? "This app" : "Your ChatGPT").foregroundStyle(Color.ink)
+                            Text(source == .app
+                                 ? "Written as soon as your page opens."
+                                 : "Written each morning by a ChatGPT scheduled task, using what it remembers about you. If nothing arrives by \(hourLabel(me.chatgptDeadlineHour)), this app writes them.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Color.soft)
+                        }
+                        Spacer()
+                        if me.freshQuestionSource == source {
+                            Image(systemName: "checkmark").foregroundStyle(Color.sage).fontWeight(.semibold)
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(me.freshQuestionSource == source ? .isSelected : [])
+                .accessibilityIdentifier("source-\(source.rawValue)")
+            }
+            .listRowBackground(Color.surface)
+
+            if me.freshQuestionSource == .chatgpt {
+                if me.connections.isEmpty {
+                    Text("ChatGPT isn't connected yet.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.soft)
+                        .listRowBackground(Color.surface)
+                        .accessibilityIdentifier("not-connected")
+                }
+                ForEach(me.connections) { connection in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(connection.name).foregroundStyle(Color.ink)
+                            Text(lastUsed(connection)).font(.system(size: 13)).foregroundStyle(Color.soft)
+                        }
+                        Spacer()
+                        Button("Disconnect") { disconnecting = connection }
+                            .buttonStyle(.borderless)
+                            .tint(Color.rose)
+                            .accessibilityIdentifier("disconnect-\(connection.id)")
+                    }
+                    .listRowBackground(Color.surface)
+                }
+                chatgptSetup(me: me)
+            }
+        } header: {
+            Text("Who writes fresh questions")
+        } footer: {
+            Text("ChatGPT can write them using what it already knows about you.")
+        }
+    }
+
+    private func chatgptSetup(me: Me) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Set up ChatGPT").font(.system(size: 15, weight: .medium)).foregroundStyle(Color.ink)
+            step(1, "In ChatGPT on the web, open Settings › Apps › Advanced settings and turn on developer mode.")
+            step(2, "Choose Create app, name it Journal, use this address, and pick OAuth for authentication.") {
+                Text(me.mcpUrl).font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ink).textSelection(.enabled)
+                    .accessibilityIdentifier("mcp-url")
+                copyButton("Copy address", key: "url", text: me.mcpUrl)
+            }
+            step(3, "Sign in to your journal when ChatGPT asks, and choose Allow.")
+            step(4, "Create a scheduled task that runs every morning before \(hourLabel(me.chatgptDeadlineHour)), with this message:") {
+                Text("“\(Self.scheduledTask)”").font(.serif(15)).italic().foregroundStyle(Color.ink)
+                copyButton("Copy message", key: "task", text: Self.scheduledTask)
+            }
+        }
+        .padding(.vertical, 8)
+        .listRowBackground(Color.duskWash)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chatgpt-setup")
+    }
+
+    private func step(_ n: Int, _ text: String, @ViewBuilder extra: () -> some View = { EmptyView() }) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(n).").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.dusk)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(text).font(.system(size: 14)).foregroundStyle(Color.soft)
+                extra()
+            }
+        }
+    }
+
+    private func aboutYou(model: SettingsModel, me: Me) -> some View {
+        Section {
+            TextField("e.g. I'm working on boundaries with my manager, sleeping badly, and trying to be more present with my kids.",
+                      text: Binding(get: { session.me?.personalContext ?? "" }, set: { model.setPersonalContext($0) }), axis: .vertical)
+                .font(.serif(17))
+                .foregroundStyle(Color.ink)
+                .lineLimit(5...)
+                .accessibilityLabel("About you")
+                .accessibilityIdentifier("personal-context")
+                .listRowBackground(Color.surface)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Bring over what ChatGPT knows").font(.system(size: 15, weight: .medium)).foregroundStyle(Color.ink)
+                Text("Ask ChatGPT this, then paste its answer above. Refresh it every week or two.").font(.system(size: 14)).foregroundStyle(Color.soft)
+                Text("“\(Self.chatgptAsk)”").font(.serif(15)).italic().foregroundStyle(Color.ink)
+                copyButton("Copy question", key: "ask", text: Self.chatgptAsk)
+            }
+            .padding(.vertical, 8)
+            .listRowBackground(Color.duskWash)
+
+            Toggle(isOn: Binding(get: { me.useRecentEntriesForPrompts }, set: { v in Task { await model.setUseRecent(v) } })) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Use my recent pages too").foregroundStyle(Color.ink)
+                    Text("Your last two weeks of writing helps shape new questions.").font(.system(size: 13)).foregroundStyle(Color.soft)
+                }
+            }
+            .tint(Color.sage)
+            .listRowBackground(Color.surface)
+            .accessibilityIdentifier("use-recent")
+        } header: {
+            Text("About you")
+        } footer: {
+            Text("A private note about what you're working through. It shapes your fresh questions and is never shown anywhere else.")
+        }
+    }
+
+    private func copyButton(_ title: String, key: String, text: String) -> some View {
+        Button(copied == key ? "Copied" : title, systemImage: copied == key ? "checkmark" : "doc.on.doc") {
+            UIPasteboard.general.string = text
+            copied = key
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                if copied == key { copied = nil }
+            }
+        }
+        .font(.system(size: 14, weight: .medium))
+        .buttonStyle(.borderless)
+        .tint(Color.dusk)
+        .accessibilityIdentifier("copy-\(key)")
+    }
+
+    private func hourLabel(_ hour: Int) -> String {
+        "\(hour % 12 == 0 ? 12 : hour % 12)\(hour < 12 ? "am" : "pm")"
+    }
+
+    private func lastUsed(_ c: Connection) -> String {
+        guard let used = c.lastUsedAt else { return "Connected, not used yet" }
+        return "Last used \(used.formatted(.dateTime.weekday(.wide).hour().minute()))"
+    }
+}
+
+/// Title first, then a small tinted icon (the sparkle that marks
+/// questions written for you).
+struct TrailingIconLabelStyle: LabelStyle {
+    let tint: Color
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.title
+            configuration.icon.foregroundStyle(tint).imageScale(.small)
+        }
+    }
+}

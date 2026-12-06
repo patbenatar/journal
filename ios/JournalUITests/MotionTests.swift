@@ -1,0 +1,27 @@
+import XCTest
+
+/// Motion that screenshots can't show: cards opening and settling, and the
+/// horizon drifting. CI records the simulator while these run and uploads
+/// frames (`ios-motion` artifact). Skipped by the main test run; see
+/// .github/workflows/ios.yml.
+final class MotionTests: JournalUITestCase {
+    override func setUp() { continueAfterFailure = true }
+
+    func test1CardsOpeningInPlace() {
+        let app = waitForToday(launch(hour: 7))
+        sleep(2)
+        app.buttons["stacked-prompt-3"].tap()
+        sleep(2)
+        app.buttons["stacked-prompt-1"].tap()
+        sleep(2)
+        app.buttons["toggle-view"].tap()
+        sleep(2)
+        app.buttons["toggle-view"].tap()
+        sleep(2)
+    }
+
+    func test2HorizonAtDusk() {
+        _ = waitForToday(launch(dark: true, hour: 19))
+        sleep(8)  // the sky drifts; stars and water shimmer
+    }
+}

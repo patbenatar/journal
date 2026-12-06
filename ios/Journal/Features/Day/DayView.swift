@@ -1,0 +1,487 @@
+import SwiftUI
+
+/// Where the keyboard's cursor is on the day page.
+enum DayFocus: Hashable {
+    case response(Int)
+    case body(Int)
+    case notes
+}
+
+/// A day's page: the date over the horizon, then its cards. One question is
+/// open at a time, floating between a pile of stacked cards above it and one
+/// below; cards never change order. Or every card open at once.
+struct DayView: View {
+    @State private var model: DayModel
+    @Environment(Session.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var focus: DayFocus?
+    @State private var scrollOffset: CGFloat = 0
+    @State private var titleHidden = false
+    /// A card to bring to the top of the screen (scrolling happens inside
+    /// the ScrollViewReader, which owns the proxy).
+    @State private var scrollTarget: CardKey?
+
+    init(date: DayDate, today: DayDate, client: APIClient, center: SaveCenter) {
+        _model = State(initialValue: DayModel(date: date, today: today, client: client, center: center))
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(model.date.title)
+                        .font(.serif(30, weight: .light))
+                        .foregroundStyle(Color.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("day-title")
+                        .padding(.top, 6)
+                        .padding(.bottom, 22)
+                        .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { titleHidden = $0 }
+
+                    content
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 140)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, new in scrollOffset = new }
+            .background(alignment: .top) { HorizonView(scrollOffset: scrollOffset).ignoresSafeArea(edges: .top) }
+            .background(Color.base.ignoresSafeArea())
+            .toolbar { toolbar }
+            .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: scrollTarget) { _, key in
+                guard let key else { return }
+                Motion.animate(reduceMotion, Motion.gentle) { proxy.scrollTo(key, anchor: .top) }
+                scrollTarget = nil
+            }
+        }
+        .task {
+            model.onUnauthenticated = { session.signOutLocally() }
+            await model.load()
+        }
+        .task(id: model.hasPending) { await model.pollWhilePending() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.load() } }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            // The date rides in the bar once its heading has scrolled away.
+            Text(model.date.title)
+                .font(.serif(17))
+                .foregroundStyle(Color.ink)
+                .opacity(titleHidden ? 1 : 0)
+                .animation(Motion.gentle, value: titleHidden)
+        }
+        if model.state == .ready {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Add your own question", systemImage: "plus") {
+                    Task { await addQuestion() }
+                }
+                .accessibilityIdentifier("add-prompt")
+
+                Button(model.showAll ? "Show one question at a time" : "Show all questions",
+                       systemImage: model.showAll ? "arrow.down.and.line.horizontal.and.arrow.up" : "arrow.up.and.line.horizontal.and.arrow.down") {
+                    Motion.animate(reduceMotion) { model.showAll.toggle() }
+                }
+                .accessibilityIdentifier("toggle-view")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.state {
+        case .loading:
+            PageSkeleton()
+        case .future:
+            EmptyPage(title: "This day hasn't arrived yet.")
+        case .missing:
+            EmptyPage(title: "You didn't write on this day.", message: "You can still start a page for it now.",
+                      action: "Start a page") { Task { await model.start() } }
+        case .failed(let message):
+            EmptyPage(title: "This page didn't load.", message: message, action: "Try again") { Task { await model.load() } }
+        case .ready:
+            DayCards(model: model, focus: $focus) { key in open(key) }
+        }
+    }
+
+    /// Opens a card in place, puts the cursor in it and brings its top into view.
+    private func open(_ key: CardKey) {
+        Motion.animate(reduceMotion) { model.active = key }
+        let field = target(for: key)
+        Task {
+            // Let the card's writing area appear before focusing it.
+            try? await Task.sleep(for: .milliseconds(60))
+            focus = field
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 280))
+            scrollTarget = key
+        }
+    }
+
+    private func target(for key: CardKey) -> DayFocus {
+        switch key {
+        case .notes: return .notes
+        case .prompt(let id):
+            let prompt = model.prompts.first { $0.id == id }
+            if prompt?.kind == .custom && model.body(id).trimmingCharacters(in: .whitespaces).isEmpty { return .body(id) }
+            return .response(id)
+        }
+    }
+
+    private func addQuestion() async {
+        guard let key = await model.addQuestion() else { return }
+        open(key)
+    }
+}
+
+/// The cards, in their order. All stay alive under one parent, so switching
+/// modes never drops what's being typed.
+private struct DayCards: View {
+    @Bindable var model: DayModel
+    var focus: FocusState<DayFocus?>.Binding
+    let open: (CardKey) -> Void
+
+    var body: some View {
+        let keys = model.keys
+        let openKey = model.openKey
+        let openIndex = keys.firstIndex(of: openKey) ?? 0
+
+        VStack(spacing: model.showAll ? 16 : 0) {
+            ForEach(Array(keys.enumerated()), id: \.element) { index, key in
+                let mode: CardMode = model.showAll ? .all : (key == openKey ? .open : .stacked)
+                // The last card of each pile shows in full; the others tuck
+                // under the next card, showing their first line.
+                let endsPile = mode == .stacked && (index == openIndex - 1 || index == keys.count - 1)
+                card(key, mode: mode, endsPile: endsPile)
+                    .padding(.bottom, bottomSpacing(mode: mode, endsPile: endsPile, isLast: index == keys.count - 1))
+                    .id(key)
+            }
+        }
+        // Cards reach halfway into the page gutter: they carry their own padding.
+        .padding(.horizontal, -10)
+        .accessibilityIdentifier("day-page")
+    }
+
+    private func bottomSpacing(mode: CardMode, endsPile: Bool, isLast: Bool) -> CGFloat {
+        switch mode {
+        case .all: 0
+        case .open: isLast ? 0 : 20
+        case .stacked: endsPile ? (isLast ? 0 : 20) : -50
+        }
+    }
+
+    @ViewBuilder
+    private func card(_ key: CardKey, mode: CardMode, endsPile: Bool) -> some View {
+        switch key {
+        case .notes:
+            if mode == .stacked {
+                StackedCard(label: NotesCard.question, answered: model.isAnswered(key), endsPile: endsPile) { open(key) }
+                    .accessibilityIdentifier("stacked-notes")
+            } else {
+                NotesCard(model: model, mode: mode, focus: focus)
+            }
+        case .prompt(let id):
+            if let prompt = model.prompts.first(where: { $0.id == id }) {
+                if mode == .stacked {
+                    StackedCard(label: PromptCard.stackedLabel(prompt, body: model.body(id)), answered: model.isAnswered(key), endsPile: endsPile) { open(key) }
+                        .accessibilityIdentifier("stacked-\(key)")
+                } else {
+                    PromptCard(model: model, prompt: prompt, mode: mode, focus: focus)
+                }
+            }
+        }
+    }
+}
+
+enum CardMode { case open, stacked, all }
+
+/// A card tucked into a pile: its first line, and a dot that fills once
+/// it's answered.
+struct StackedCard: View {
+    let label: String
+    let answered: Bool
+    let endsPile: Bool
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Circle()
+                    .strokeBorder(answered ? Color.clear : Color.faint, lineWidth: 1.5)
+                    .background(Circle().fill(answered ? Color.sage : Color.clear))
+                    .frame(width: 9, height: 9)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                Text(label)
+                    .font(.serif(17))
+                    .foregroundStyle(Color.soft)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, endsPile ? 18 : 0)
+            .frame(height: endsPile ? nil : 112, alignment: .top)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.surface, in: .rect(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.line.opacity(0.7), lineWidth: 1))
+            .shadow(color: .black.opacity(scheme == .dark ? 0.22 : 0.05), radius: 9, y: -6)
+            .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
+        .accessibilityValue(answered ? "Answered" : "Not answered yet")
+        .accessibilityHint("Opens this question")
+    }
+}
+
+/// A slight sink under the finger.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+struct PromptCard: View {
+    @Bindable var model: DayModel
+    let prompt: EntryPrompt
+    let mode: CardMode
+    var focus: FocusState<DayFocus?>.Binding
+    @State private var confirmingRemove = false
+
+    static func stackedLabel(_ prompt: EntryPrompt, body: String) -> String {
+        if prompt.waitingForChatGPT { return "ChatGPT hasn't written this one yet." }
+        switch prompt.status {
+        case .pending: return "Finding a question for you…"
+        case .failed: return "No question came through this time."
+        case .ready:
+            let text = prompt.kind == .custom ? body : prompt.body
+            return text.isEmpty ? "Your own question" : text
+        }
+    }
+
+    private var questionSize: CGFloat { mode == .open ? 23 : 20 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let note {
+                note
+                    .font(.system(size: 13))
+                    .padding(.bottom, 8)
+            }
+            HStack(alignment: .top, spacing: 8) {
+                question
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                options
+            }
+            if prompt.status == .ready {
+                TextField("Write whatever comes…", text: Binding(get: { model.response(prompt.id) }, set: { model.setResponse(prompt.id, $0) }), axis: .vertical)
+                    .font(.writing)
+                    .lineSpacing(6)
+                    .foregroundStyle(Color.ink)
+                    .lineLimit((mode == .open ? 7 : 2)...)
+                    .focused(focus, equals: .response(prompt.id))
+                    .accessibilityLabel("Response to: \(prompt.body.isEmpty ? "your question" : prompt.body)")
+                    .accessibilityIdentifier("response-\(prompt.id)")
+                    .padding(.top, 16)
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, mode == .open ? 24 : 22)
+        .padding(.bottom, mode == .open ? 24 : 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+        .transition(.opacity.combined(with: .offset(y: 10)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("prompt-card-\(prompt.id)")
+        .confirmationDialog("Remove this question and what you wrote?", isPresented: $confirmingRemove, titleVisibility: .visible) {
+            Button(removeLabel, role: .destructive) { Task { await model.remove(prompt) } }
+        }
+    }
+
+    private var note: Text? {
+        switch prompt.kind {
+        case .random:
+            Text("\(Image(systemName: "sparkle"))  \(prompt.source == "chatgpt" ? "Written for you by ChatGPT" : "Written for you today")")
+                .foregroundStyle(Color.dusk)
+        case .custom:
+            Text("Your question").foregroundStyle(Color.soft)
+        case .fixed:
+            nil
+        }
+    }
+
+    @ViewBuilder
+    private var question: some View {
+        if prompt.waitingForChatGPT {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("ChatGPT hasn't written this one yet.").font(.serif(18)).foregroundStyle(Color.soft)
+                Text("It will appear here when it does.").font(.system(size: 14)).foregroundStyle(Color.soft)
+            }
+            .accessibilityIdentifier("prompt-waiting")
+        } else if prompt.status == .pending {
+            VStack(alignment: .leading, spacing: 12) {
+                ShimmerLine(widthFraction: 0.92)
+                ShimmerLine(widthFraction: 0.64)
+                Text("Finding a question for you…").font(.system(size: 14)).foregroundStyle(Color.soft)
+            }
+            .padding(.top, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("prompt-pending")
+        } else if prompt.status == .failed {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("No question came through this time.").font(.serif(18)).foregroundStyle(Color.soft)
+                Button("Try again", systemImage: "arrow.clockwise") { Task { await model.regenerate(prompt) } }
+                    .font(.system(size: 15))
+                    .tint(Color.sage)
+            }
+        } else if prompt.kind == .custom {
+            TextField("What would you like to reflect on?", text: Binding(get: { model.body(prompt.id) }, set: { model.setBody(prompt.id, $0) }), axis: .vertical)
+                .font(.serif(questionSize))
+                .foregroundStyle(Color.soft)
+                .lineLimit(1...)
+                .focused(focus, equals: .body(prompt.id))
+                .accessibilityLabel("Your question")
+                .accessibilityIdentifier("prompt-body-\(prompt.id)")
+        } else {
+            Text(prompt.body)
+                .font(.serif(questionSize))
+                .foregroundStyle(Color.soft)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private var options: some View {
+        Menu {
+            if prompt.waitingForChatGPT {
+                Button("Don't wait, write one now", systemImage: "sparkle") { Task { await model.regenerate(prompt) } }
+            } else if prompt.kind == .random && prompt.status != .pending {
+                Button("Ask for a different question", systemImage: "arrow.clockwise") { Task { await model.regenerate(prompt) } }
+            }
+            Button(removeLabel, systemImage: "trash", role: .destructive) {
+                if model.isAnswered(.prompt(prompt.id)) {
+                    confirmingRemove = true
+                } else {
+                    Task { await model.remove(prompt) }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.soft.opacity(0.8))
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .padding(.top, -10)
+        .padding(.trailing, -12)
+        .accessibilityLabel("Question options")
+        .accessibilityIdentifier("prompt-options-\(prompt.id)")
+    }
+
+    private var removeLabel: String { model.isToday ? "Remove from today's page" : "Remove from this page" }
+}
+
+struct NotesCard: View {
+    static let question = "Anything else on your mind?"
+
+    @Bindable var model: DayModel
+    let mode: CardMode
+    var focus: FocusState<DayFocus?>.Binding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(Self.question)
+                .font(.serif(mode == .open ? 23 : 20))
+                .foregroundStyle(Color.soft)
+                .accessibilityAddTraits(.isHeader)
+            TextField("Write freely…", text: Binding(get: { model.notes }, set: { model.setNotes($0) }), axis: .vertical)
+                .font(.writing)
+                .lineSpacing(6)
+                .foregroundStyle(Color.ink)
+                .lineLimit((mode == .open ? 7 : 2)...)
+                .focused(focus, equals: .notes)
+                .accessibilityLabel("General thoughts")
+                .accessibilityIdentifier("notes")
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, mode == .open ? 24 : 22)
+        .padding(.bottom, mode == .open ? 24 : 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+        .transition(.opacity.combined(with: .offset(y: 10)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("notes-card")
+    }
+}
+
+/// A quiet placeholder line that slowly brightens and dims.
+struct ShimmerLine: View {
+    var widthFraction: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geo in
+            Capsule()
+                .fill(Color.line)
+                .frame(width: geo.size.width * widthFraction)
+                .phaseAnimator(reduceMotion ? [1.0] : [1.0, 0.45]) { view, phase in view.opacity(phase) } animation: { _ in .easeInOut(duration: 1.2) }
+        }
+        .frame(height: 14)
+    }
+}
+
+struct PageSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 40) {
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 16) {
+                    ShimmerLine(widthFraction: 0.75)
+                    ShimmerLine(widthFraction: 1).opacity(0.6)
+                    ShimmerLine(widthFraction: 0.82).opacity(0.6)
+                }
+            }
+        }
+        .padding(.top, 12)
+        .accessibilityLabel("Loading")
+    }
+}
+
+/// An empty or error state: what happened, and what to do.
+struct EmptyPage: View {
+    let title: String
+    var message: String?
+    var action: String?
+    var perform: () -> Void = {}
+
+    init(title: String, message: String? = nil, action: String? = nil, perform: @escaping () -> Void = {}) {
+        self.title = title
+        self.message = message
+        self.action = action
+        self.perform = perform
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.serif(22, weight: .light)).foregroundStyle(Color.ink)
+            if let message { Text(message).font(.system(size: 15)).foregroundStyle(Color.soft) }
+            if let action {
+                Button(action, action: perform)
+                    .buttonStyle(.glassProminent)
+                    .tint(Color.sage)
+                    .controlSize(.large)
+                    .padding(.top, 22)
+            }
+        }
+        .padding(.top, 30)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

@@ -120,6 +120,19 @@ keep the `js` service running or `npm run build`).
   `app/services/mcp/server.rb`). MCP tools call the same services as the UI
   (`Entries::Open`, `Prompts::Submit`) and must never expose the user's writing.
   Tests: `test/integration/oauth_mcp_test.rb`.
+- **The native iOS app (`ios/`) uses the same JSON API** with a per-device
+  bearer token (`POST /api/session` → `ApiToken`, only a digest stored;
+  `Api::BaseController` signs the token's user in for the request, with no
+  cookie and no CSRF). See `ios/README.md`.
+  - Every new web feature needs its native counterpart: track it in
+    `ios/PARITY.md`. A change to a JSON shape changes `EntryPresenter`,
+    `app/frontend/lib/api.ts` AND `ios/Journal/Models/Models.swift` (plus the
+    iOS fixtures in `ios/Journal/Networking/FixtureTransport.swift`).
+  - iOS builds and tests run only on GitHub Actions macOS runners
+    (`.github/workflows/ios.yml`); UI tests run against fixtures
+    (`-ui-testing`) and upload a screenshot of every screen. Pushes to `main`
+    touching `ios/` go to TestFlight (`testflight.yml`); they don't redeploy
+    the web app.
 - **Solid Queue runs inside Puma** (`SOLID_QUEUE_IN_PUMA`, async mode) with its
   tables in the primary database. Recurring jobs: `config/recurring.yml`.
 - **Env vars:** use `ENV["X"].presence || default` — Compose hands containers
@@ -159,6 +172,7 @@ app/
 ├── presenters/          # EntryPresenter (JSON shapes)
 ├── services/            # Entries::Open, Prompts::{Generate,Submit,Fallback}, OpenaiClient, Oauth::ClientLookup, Mcp::Server
 └── views/               # layouts (app shell + auth), styled Devise views
+ios/                     # the native SwiftUI app (see ios/README.md)
 test/
 ├── integration/api_test.rb
 ├── services/  models/  system/
