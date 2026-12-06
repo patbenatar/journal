@@ -70,8 +70,7 @@ enum Motion {
     static let gentle = Animation.easeInOut(duration: 0.35)
     /// Opening a card: the card grows and the page glides it to the top as
     /// one smooth, unbouncy motion.
-    static let openDuration: Duration = .milliseconds(420)
-    static let open = Animation.smooth(duration: 0.42)
+    static let open = Animation.smooth(duration: 0.38)
 
     @MainActor static func animate(_ reduceMotion: Bool, _ animation: Animation = card, _ body: () -> Void) {
         if reduceMotion {

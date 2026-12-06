@@ -30,8 +30,7 @@ struct DayView: View {
     @FocusState private var focus: DayFocus?
     @State private var scroll = ScrollTracker()
     @State private var titleHidden = false
-    /// The card scrolled to the top (written only to move the page).
-    @State private var position: CardKey?
+    @State private var scrollPosition = ScrollPosition(edge: .top)
 
     /// Today's page carries the app menu (Past days, Settings) as the last
     /// toolbar icon; past pages don't.
@@ -60,8 +59,9 @@ struct DayView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 140)
+            .coordinateSpace(.named(DayCards.page))
         }
-        .scrollPosition(id: $position, anchor: .top)
+        .scrollPosition($scrollPosition)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [scroll] _, new in
             scroll.offset = new
@@ -128,27 +128,40 @@ struct DayView: View {
         }
     }
 
-    /// Opens a card in place and glides it to the top in the same motion,
-    /// then puts the cursor in it.
+    /// Opens a card in place and glides it to the top in the same motion:
+    /// where the card will land is worked out from the new layout up front,
+    /// so the page's scroll and the cards' change of shape are one animation.
+    /// The cursor goes in as it opens.
     private func open(_ key: CardKey) {
         let field = target(for: key)
-        // Let go of the keyboard first, so it isn't resizing the page while
-        // the cards move.
-        focus = nil
+        let landing = landingOffset(for: key)
         Motion.animate(reduceMotion, Motion.open) {
             model.active = key
-            position = key
-        }
-        Task {
-            try? await Task.sleep(for: reduceMotion ? .milliseconds(30) : Motion.openDuration)
-            // A focus request made before the field exists is dropped, so keep
-            // asking until the cursor is really there.
-            for _ in 0..<12 {
-                focus = field
-                if focus == field { break }
-                try? await Task.sleep(for: .milliseconds(50))
+            if let landing {
+                scrollPosition.scrollTo(y: landing)
+            } else {
+                scrollPosition.scrollTo(id: key, anchor: .top)
             }
         }
+        Task {
+            // A focus request made before the field exists is dropped, so keep
+            // asking until the cursor is really there.
+            for _ in 0..<15 {
+                try? await Task.sleep(for: .milliseconds(40))
+                focus = field
+                if focus == field { break }
+            }
+        }
+    }
+
+    /// Where the page should scroll so `key`'s card, once open, sits just
+    /// under the toolbar: below the date, every card above it is a one-line
+    /// strip in its pile, and the pile ends with a 20pt gap.
+    private func landingOffset(for key: CardKey) -> CGFloat? {
+        guard !model.showAll, let top = model.cardsTop, let index = model.keys.firstIndex(of: key) else { return nil }
+        let strip = model.stackedRowHeight + 36
+        let above = index == 0 ? 0 : CGFloat(index) * strip + 20
+        return max(0, top + above - 14)
     }
 
     private func target(for key: CardKey) -> DayFocus {
@@ -174,6 +187,8 @@ enum CardMode { case open, stacked, all }
 private struct DayCards: View {
     /// How much of a tucked card slides under the next one.
     static let tuck: CGFloat = 50
+    /// The page's coordinate space, for measuring where the cards start.
+    static let page = "day-page"
 
     @Bindable var model: DayModel
     var focus: FocusState<DayFocus?>.Binding
@@ -198,6 +213,7 @@ private struct DayCards: View {
             }
         }
         .scrollTargetLayout()
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.page)).minY } action: { model.cardsTop = $0 }
         // Cards reach halfway into the page gutter: they carry their own padding.
         .padding(.horizontal, -10)
         .accessibilityElement(children: .contain)
@@ -239,6 +255,7 @@ private struct DayCard: View {
                 // tucked card carries extra height below that the next card
                 // covers, so its visible strip matches the last card's.
                 StackedRow(label: label, answered: model.isAnswered(key))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.stackedRowHeight = $0 }
                     .padding(.horizontal, 20)
                     .padding(.top, 18)
                     .padding(.bottom, 18 + (endsPile ? 0 : DayCards.tuck))

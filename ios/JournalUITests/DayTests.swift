@@ -28,11 +28,30 @@ final class DayTests: JournalUITestCase {
         response.typeText("I hope they'd just sit with me.")
         let saved = el(app, "save-saved")
         XCTAssertTrue(saved.waitForExistence(timeout: 5), "writing saves by itself")
+        let pill = saved.frame
+        let keyboard = app.keyboards.firstMatch.frame
         snap("day-saved")
-        let keyboard = app.keyboards.firstMatch
-        XCTAssertLessThanOrEqual(saved.frame.maxY, keyboard.frame.minY, "the Saved pill floats above the keyboard")
-        XCTAssertGreaterThan(saved.frame.midX, app.windows.firstMatch.frame.midX, "on the right")
+        XCTAssertLessThanOrEqual(pill.maxY, keyboard.minY, "the Saved pill floats above the keyboard")
+        XCTAssertGreaterThan(pill.midX, app.windows.firstMatch.frame.midX, "on the right")
         XCTAssertTrue(saved.waitForNonExistence(timeout: 4), "then fades away")
+    }
+
+    func testOpeningACardBelowALongAnswerGlidesItToTheTop() {
+        let app = waitForToday(launch(["-ui-scenario", "long"]))
+        app.buttons["stacked-prompt-2"].tap()  // the long one, above
+        XCTAssertTrue(el(app, "prompt-card-2").waitForExistence(timeout: 5))
+        app.swipeUp(velocity: .fast)
+        app.swipeUp(velocity: .fast)
+        let notes = app.buttons["stacked-notes"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        notes.tap()
+        let card = el(app, "notes-card")
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        sleep(1)
+        let barBottom = app.navigationBars.firstMatch.frame.maxY
+        XCTAssertGreaterThanOrEqual(card.frame.minY, barBottom - 1, "the opened card isn't hidden under the toolbar")
+        XCTAssertLessThan(card.frame.minY, barBottom + 300, "the opened card glides up into view")
+        snap("day-opened-after-long-answer")
     }
 
     func testShowAllAndBack() {

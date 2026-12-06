@@ -54,7 +54,8 @@ actor FixtureStore {
                 ["id": 1, "kind": "fixed", "status": "ready", "source": "template",
                  "body": "What am I feeling today? How does it present in my body?",
                  "response": "Rested, for once. A little flutter in my chest about tomorrow, but my shoulders are down and my jaw is soft.", "position": 0],
-                ["id": 2, "kind": "fixed", "status": "ready", "source": "template", "body": "What am I avoiding today?", "response": "", "position": 1],
+                ["id": 2, "kind": "fixed", "status": "ready", "source": "template", "body": "What am I avoiding today?",
+                 "response": scenario == "long" ? Self.longAnswer : "", "position": 1],
                 fresh,
             ],
         ]
@@ -137,6 +138,8 @@ actor FixtureStore {
     private func json(_ object: Any, status: Int = 200) -> (status: Int, body: Data) {
         (status, try! JSONSerialization.data(withJSONObject: object))
     }
+
+    static let longAnswer = Array(repeating: "The email to my landlord, mostly. I keep drafting it in my head on the walk to work and then losing my nerve by the time I sit down. It isn't even a hard email. I think I'm avoiding the feeling of asking for something.", count: 6).joined(separator: "\n\n")
 
     private static let excerpts = [
         "Slept badly again but the walk at lunch helped. Noticed how much I hold my breath before meetings.",

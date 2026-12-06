@@ -39,6 +39,10 @@ final class DayModel {
     @ObservationIgnored private weak var center: SaveCenter?
     @ObservationIgnored private var savers: [String: FieldSaver] = [:]
     @ObservationIgnored var onUnauthenticated: @MainActor () -> Void = {}
+    /// Layout measurements for gliding an opened card to the top: where the
+    /// cards start on the page, and the height of a stacked card's line.
+    @ObservationIgnored var cardsTop: CGFloat?
+    @ObservationIgnored var stackedRowHeight: CGFloat = 22
 
     static let showAllKey = "journal.dayView.showAll"
 

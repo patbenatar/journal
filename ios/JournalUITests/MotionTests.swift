@@ -20,7 +20,17 @@ final class MotionTests: JournalUITestCase {
         sleep(2)
     }
 
-    func test2HorizonAtDusk() {
+    func test2OpeningBelowALongAnswer() {
+        let app = waitForToday(launch(["-ui-scenario", "long"], hour: 7))
+        app.buttons["stacked-prompt-2"].tap()
+        sleep(2)
+        app.swipeUp(velocity: .fast)
+        sleep(1)
+        app.buttons["stacked-notes"].tap()
+        sleep(3)
+    }
+
+    func test3HorizonAtDusk() {
         _ = waitForToday(launch(dark: true, hour: 19))
         sleep(8)  // the sky drifts; stars and water shimmer
     }
