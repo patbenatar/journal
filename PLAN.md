@@ -98,5 +98,10 @@ bridge as phase 2 behind a quick feasibility test.
 
 - Native iOS app (SwiftUI) against the same JSON API; add bearer-token auth
   (`ApiToken`, as in MealMate) alongside the session cookie.
+  - Bring back the time-of-day horizon there, and go further: a glow at the
+    top tinted for dawn, day, dusk and night, with beautiful, subtle
+    animation. The web app dropped it (commit bcbab6f has the old version)
+    because a gradient clashes with the blur iOS puts behind the status bar
+    of a home-screen web app.
 - Search across past pages; streaks/calendar view; export.
 - Offline drafts (persist unsaved edits locally until the next successful save).

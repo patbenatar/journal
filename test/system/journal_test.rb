@@ -67,7 +67,7 @@ class JournalTest < ApplicationSystemTestCase
     entry.update!(notes: "Back then")
     sign_in_as(user)
 
-    click_on "Past"
+    go_to "Past days"
     find("[data-testid=history-row]", text: "Back then").click
     assert_current_path "/day/#{entry.date.iso8601}"
     open_card "[data-testid=notes-card]"
@@ -91,7 +91,7 @@ class JournalTest < ApplicationSystemTestCase
   test "daily prompts set up in settings appear on new pages" do
     user = create_user
     sign_in_as(user)
-    click_on "Settings"
+    go_to "Settings"
 
     find("[data-testid=add-fixed]").click
     within all("[data-testid=fixed-templates] [data-testid=template-row]").last do
@@ -219,5 +219,29 @@ class JournalTest < ApplicationSystemTestCase
     assert_selector "[data-testid=save-status][data-status=saved]", text: "Saved"
     assert_no_selector "[data-testid=save-status]", wait: 3 # faded out (opacity 0)
     assert_selector "[data-testid=save-status][data-status=saved]", visible: :all
+  end
+
+  test "the corner menu reaches past days and settings, and steps aside while typing" do
+    user = create_user
+    sign_in_as(user)
+
+    assert_no_selector "nav[aria-label=Main] [aria-current]"
+    find("[data-testid=nav-pebble]").click
+    within("[data-testid=nav-menu]") do
+      assert_button "Past days"
+      assert_button "Settings"
+      assert_no_button "Today"
+    end
+    find("[data-testid=nav-pebble]").click
+    assert_no_selector "[data-testid=nav-menu]"
+
+    go_to "Settings"
+    assert_current_path "/settings"
+    go_to "Today"
+    assert_current_path "/"
+
+    open_card "[data-testid=prompt-card]"
+    find("[data-state=open] textarea", match: :first).click
+    assert_selector "nav[aria-label=Main].opacity-0"
   end
 end

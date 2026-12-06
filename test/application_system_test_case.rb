@@ -53,6 +53,12 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     assert_selector "#{selector}:not([data-state=stacked])"
   end
 
+  # Past days and Settings live behind the round menu button in the corner.
+  def go_to(label)
+    find("[data-testid=nav-pebble]").click
+    within("[data-testid=nav-menu]") { click_on label }
+  end
+
   def assert_saved
     # The indicator fades out a moment after saving; its status stays in the DOM.
     assert_selector "[data-testid=save-status][data-status=saved]", visible: :all, wait: 8

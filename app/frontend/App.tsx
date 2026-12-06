@@ -3,7 +3,7 @@ import { api, setCsrfToken, type Me } from "./lib/api"
 import { todayIso } from "./lib/dates"
 import { navigate, parse, usePathname } from "./lib/router"
 import { SaveIndicator } from "./components/SaveIndicator"
-import { TabBar } from "./components/TabBar"
+import { NavMenu } from "./components/NavMenu"
 import { DayScreen } from "./screens/DayScreen"
 import { HistoryScreen } from "./screens/HistoryScreen"
 import { SettingsScreen } from "./screens/SettingsScreen"
@@ -66,7 +66,7 @@ export function App() {
     <>
       <SaveIndicator />
       {screen}
-      <TabBar />
+      <NavMenu />
     </>
   )
 }

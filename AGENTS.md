@@ -152,7 +152,7 @@ app/
 ├── controllers/app_controller.rb  # HTML shell for the React app
 ├── frontend/            # React + TypeScript (esbuild → app/assets/builds/journal.js)
 │   ├── lib/             # api client, router, dates, autosave + save status
-│   ├── components/      # TabBar, ScreenHeader, SaveIndicator, AutoTextarea, ActionSheet, icons
+│   ├── components/      # NavMenu, ScreenHeader, SaveIndicator, AutoTextarea, ActionSheet, icons
 │   └── screens/         # DayScreen, HistoryScreen, SettingsScreen
 ├── jobs/                # GenerateEntryPromptsJob, PrepareDailyEntriesJob
 ├── models/              # User, PromptTemplate, Entry, EntryPrompt

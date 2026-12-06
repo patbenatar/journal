@@ -12,7 +12,7 @@ class ChatgptTest < ApplicationSystemTestCase
     client = OauthClient.create!(client_id: "https://chatgpt.com/oauth/client.json", name: "ChatGPT",
                                  redirect_uris: [ "https://chatgpt.com/cb" ], fetched_at: Time.current)
     sign_in_as(user)
-    click_on "Settings"
+    go_to "Settings"
 
     choose "Your ChatGPT"
     assert_selector "[data-testid=chatgpt-setup]"

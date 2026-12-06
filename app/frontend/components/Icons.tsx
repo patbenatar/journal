@@ -56,3 +56,6 @@ export const ExpandAll = ({ className = "size-5" }: P) => (
 export const CollapseAll = ({ className = "size-5" }: P) => (
   <svg {...base} className={className}><path d="m8 3 4 4 4-4M8 21l4-4 4 4M5 12h14" /></svg>
 )
+export const Close = ({ className = "size-5" }: P) => (
+  <svg {...base} className={className}><path d="M6 6l12 12M18 6 6 18" /></svg>
+)
