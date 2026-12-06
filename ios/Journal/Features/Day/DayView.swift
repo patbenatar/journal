@@ -31,6 +31,7 @@ struct DayView: View {
     @State private var scroll = ScrollTracker()
     @State private var titleHidden = false
     @State private var scrollPosition = ScrollPosition(edge: .top)
+    @State private var viewportHeight: CGFloat = 0
 
     /// Today's page carries the app menu (Past days, Settings) as the last
     /// toolbar icon; past pages don't.
@@ -58,13 +59,21 @@ struct DayView: View {
                 content
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 140)
+            // Room below the last card so any card can glide up to the top,
+            // even on a short page. Without it the page can't scroll far
+            // enough, the glide stops short, and the keyboard finishes the
+            // job afterwards with a second scroll.
+            .padding(.bottom, model.showAll ? 140 : max(140, viewportHeight - 120))
             .coordinateSpace(.named(DayCards.page))
         }
         .scrollPosition($scrollPosition)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [scroll] _, new in
             scroll.offset = new
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, new in
+            // Measured without the keyboard, so the room doesn't shrink as it rises.
+            if new > viewportHeight { viewportHeight = new }
         }
         .background(alignment: .top) { HorizonView(scroll: scroll).ignoresSafeArea(edges: .top) }
         .background(Color.base.ignoresSafeArea())

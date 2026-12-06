@@ -54,6 +54,21 @@ final class DayTests: JournalUITestCase {
         snap("day-opened-after-long-answer")
     }
 
+    func testOpeningTheLastCardOnAShortPageGlidesItToTheTop() {
+        let app = waitForToday(launch())
+        let notes = app.buttons["stacked-notes"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        notes.tap()
+        let card = el(app, "notes-card")
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        let barBottom = app.navigationBars.firstMatch.frame.maxY
+        XCTAssertGreaterThanOrEqual(card.frame.minY, barBottom - 1, "the opened card isn't hidden under the toolbar")
+        XCTAssertLessThan(card.frame.minY, barBottom + 40, "the opened card lands right under the toolbar")
+        snap("day-opened-last-card")
+    }
+
     func testShowAllAndBack() {
         let app = waitForToday(launch())
         app.buttons["toggle-view"].tap()
