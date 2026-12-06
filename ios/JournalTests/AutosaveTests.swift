@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 @Suite struct AutosaveTests {
-    final class Server {
+    @MainActor final class Server {
         var received: [String] = []
         var failuresLeft = 0
         var delay: Duration = .zero
