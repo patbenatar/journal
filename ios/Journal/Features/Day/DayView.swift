@@ -112,10 +112,15 @@ struct DayView: View {
         Motion.animate(reduceMotion) { model.active = key }
         let field = target(for: key)
         Task {
-            // Let the card's writing area appear before focusing it.
-            try? await Task.sleep(for: .milliseconds(60))
-            focus = field
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 280))
+            // The card's writing area appears with the state change; a focus
+            // request made before it exists is dropped, so keep asking until
+            // the cursor is really there.
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .milliseconds(50))
+                focus = field
+                if focus == field { break }
+            }
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 250))
             scrollTarget = key
         }
     }
