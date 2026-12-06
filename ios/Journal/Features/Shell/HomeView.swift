@@ -82,7 +82,7 @@ struct SavedPill: View {
         .task(id: saves.savedTick) {
             guard saves.savedTick > 0 else { return }
             showSaved = true
-            try? await Task.sleep(for: .seconds(1.2))
+            try? await Task.sleep(for: .seconds(UITestLaunch.savedSeconds ?? 1.2))
             withAnimation(.easeInOut(duration: 0.6)) { showSaved = false }
         }
         .allowsHitTesting(false)

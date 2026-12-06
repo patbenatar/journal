@@ -16,7 +16,7 @@ final class DayTests: JournalUITestCase {
     }
 
     func testOpeningACardFocusesItAndSaves() {
-        let app = waitForToday(launch())
+        let app = waitForToday(launch(["-ui-saved-seconds", "5"]))
         app.buttons["stacked-prompt-3"].tap()
         let response = el(app, "response-3")
         XCTAssertTrue(response.waitForExistence(timeout: 5))
@@ -33,7 +33,7 @@ final class DayTests: JournalUITestCase {
         snap("day-saved")
         XCTAssertLessThanOrEqual(pill.maxY, keyboard.minY, "the Saved pill floats above the keyboard")
         XCTAssertGreaterThan(pill.midX, app.windows.firstMatch.frame.midX, "on the right")
-        XCTAssertTrue(saved.waitForNonExistence(timeout: 4), "then fades away")
+        XCTAssertTrue(saved.waitForNonExistence(timeout: 8), "then fades away")
     }
 
     func testOpeningACardBelowALongAnswerGlidesItToTheTop() {
