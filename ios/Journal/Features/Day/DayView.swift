@@ -172,6 +172,9 @@ enum CardMode { case open, stacked, all }
 /// The cards, in their order. All stay alive under one parent, so switching
 /// modes never drops what's being typed.
 private struct DayCards: View {
+    /// How much of a tucked card slides under the next one.
+    static let tuck: CGFloat = 50
+
     @Bindable var model: DayModel
     var focus: FocusState<DayFocus?>.Binding
     let open: (CardKey) -> Void
@@ -205,7 +208,7 @@ private struct DayCards: View {
         switch mode {
         case .all: 0
         case .open: isLast ? 0 : 20
-        case .stacked: endsPile ? (isLast ? 0 : 20) : -50
+        case .stacked: endsPile ? (isLast ? 0 : 20) : -Self.tuck
         }
     }
 }
@@ -232,10 +235,13 @@ private struct DayCard: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if stacked {
+                // The same 18pt above and below the line on every card; a
+                // tucked card carries extra height below that the next card
+                // covers, so its visible strip matches the last card's.
                 StackedRow(label: label, answered: model.isAnswered(key))
                     .padding(.horizontal, 20)
                     .padding(.top, 18)
-                    .padding(.bottom, endsPile ? 18 : 0)
+                    .padding(.bottom, 18 + (endsPile ? 0 : DayCards.tuck))
                     .transition(.opacity.animation(.easeOut(duration: 0.15)))
                     .accessibilityIdentifier("stacked-\(key)")
                     .accessibilityAction { open() }
@@ -254,7 +260,6 @@ private struct DayCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: stacked && !endsPile ? 112 : nil, alignment: .top)
         .background(Color.surface, in: .rect(cornerRadius: radius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
