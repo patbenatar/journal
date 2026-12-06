@@ -371,7 +371,7 @@ function PromptCard({ prompt, mode, endsPile, isToday, onOpen, onActivate, onRem
     return <StackedCard cardKey={promptKey(prompt)} endsPile={endsPile} label={label} answered={!!response.trim()} onOpen={onOpen} testId="prompt-card" kind={prompt.kind} />
   }
 
-  const questionSize = mode === "open" ? "text-[23px]" : "text-[20px]"
+  const questionSize = "text-[23px]"
 
   return (
     <section className={openCardClass(mode)} data-card-key={promptKey(prompt)} data-testid="prompt-card" data-kind={prompt.kind} data-state={mode} onFocusCapture={onActivate}>
@@ -453,7 +453,7 @@ function NotesCard({ date, initial, mode, endsPile, onOpen, onActivate }: {
 
   return (
     <section className={openCardClass(mode)} data-card-key={NOTES_KEY} data-testid="notes-card" data-state={mode} onFocusCapture={onActivate}>
-      <h2 className={`font-serif ${mode === "open" ? "text-[23px]" : "text-[20px]"} leading-snug font-normal text-soft`}>{NOTES_QUESTION}</h2>
+      <h2 className={`font-serif text-[23px] leading-snug font-normal text-soft`}>{NOTES_QUESTION}</h2>
       <AutoTextarea
         value={notes}
         onChange={setNotes}
