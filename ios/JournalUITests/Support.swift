@@ -42,7 +42,7 @@ class JournalUITestCase: XCTestCase {
     }
 
     func openMenu(_ app: XCUIApplication, _ item: String) {
-        let menu = app.buttons["corner-menu"]
+        let menu = app.buttons["app-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         menu.tap()
         let button = app.buttons[item]

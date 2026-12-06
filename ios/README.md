@@ -29,8 +29,8 @@ The web app's "still water" design, made native:
 - The day page works the same way: one question open, floating between a pile
   of stacked cards above and below, cards never change order, writing grows
   with no inner scrollbar, "show all" remembered per device.
-- Past days and Settings sit behind one Liquid Glass button in the corner
-  (Past days pushes; Settings is a sheet). The button steps aside while typing.
+- Past days and Settings sit behind one "…" menu in the toolbar's glass
+  bubble, beside + and show-all (Past days pushes; Settings is a sheet).
 - **The horizon** (`Design/Horizon.swift`) follows the real time of day: a sky
   over still water whose colours drift slowly, a sun (or moon) on its arc
   laying a broken path of light on the water, and stars at night. It holds

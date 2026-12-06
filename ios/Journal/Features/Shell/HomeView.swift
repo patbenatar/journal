@@ -6,24 +6,20 @@ enum Route: Hashable {
 }
 
 /// Today is where the app lives. Past days and Settings are rare visits, so
-/// they wait behind one small glass button in the corner.
+/// they wait behind one "…" menu in the toolbar, beside + and show-all.
 struct HomeView: View {
     @Environment(Session.self) private var session
     @Environment(SaveCenter.self) private var saves
     @State private var path: [Route] = []
     @State private var showingSettings = false
-    @State private var keyboardVisible = false
 
     var body: some View {
         NavigationStack(path: $path) {
             DayView(date: session.today, today: session.today, client: session.client, center: saves)
                 .id(session.today)
-                .overlay(alignment: .bottomTrailing) {
-                    if !keyboardVisible {
-                        CornerMenu(onPast: { path.append(.past) }, onSettings: { showingSettings = true })
-                            .padding(.trailing, 20)
-                            .padding(.bottom, 8)
-                            .transition(.opacity.combined(with: .offset(y: 16)))
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        AppMenu(onPast: { path.append(.past) }, onSettings: { showingSettings = true })
                     }
                 }
                 .navigationDestination(for: Route.self) { route in
@@ -36,9 +32,6 @@ struct HomeView: View {
                 }
         }
         .sheet(isPresented: $showingSettings) { SettingsView() }
-        .animation(Motion.gentle, value: keyboardVisible)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
         .task { openUITestRoute() }
     }
 
@@ -53,8 +46,8 @@ struct HomeView: View {
     }
 }
 
-/// The one way to Past days and Settings: a pebble of glass in the corner.
-struct CornerMenu: View {
+/// The one way to Past days and Settings, in the toolbar's glass bubble.
+struct AppMenu: View {
     let onPast: () -> Void
     let onSettings: () -> Void
 
@@ -63,15 +56,9 @@ struct CornerMenu: View {
             Button("Past days", systemImage: "book", action: onPast)
             Button("Settings", systemImage: "slider.horizontal.3", action: onSettings)
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(Color.soft)
-                .frame(width: 52, height: 52)
-                .contentShape(.circle)
+            Label("Menu", systemImage: "ellipsis")
         }
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("Menu")
-        .accessibilityIdentifier("corner-menu")
+        .accessibilityIdentifier("app-menu")
     }
 }
 

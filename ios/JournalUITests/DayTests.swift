@@ -28,7 +28,6 @@ final class DayTests: JournalUITestCase {
         response.typeText("I hope they'd just sit with me.")
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5), "writing saves by itself")
         snap("day-saved")
-        XCTAssertFalse(app.buttons["corner-menu"].exists, "the menu steps aside while typing")
     }
 
     func testShowAllAndBack() {
