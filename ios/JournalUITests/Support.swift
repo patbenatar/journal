@@ -34,6 +34,13 @@ class JournalUITestCase: XCTestCase {
         return app
     }
 
+    /// The simulator's first keyboard shows a "slide to type" tip that
+    /// covers the screen; wave it away.
+    func dismissKeyboardTip(_ app: XCUIApplication) {
+        let tip = app.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+    }
+
     func openMenu(_ app: XCUIApplication, _ item: String) {
         let menu = app.buttons["corner-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))

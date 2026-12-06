@@ -86,7 +86,7 @@ struct SignInView: View {
             .padding(.bottom, 40)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(alignment: .top) { HorizonView(height: 520).ignoresSafeArea(edges: .top) }
+        .background(alignment: .top) { HorizonView(height: 560).ignoresSafeArea(edges: .top) }
         .background(Color.base.ignoresSafeArea())
     }
 

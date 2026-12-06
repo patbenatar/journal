@@ -21,6 +21,7 @@ final class DayTests: JournalUITestCase {
         let response = el(app, "response-3")
         XCTAssertTrue(response.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "opening a card raises the keyboard")
+        dismissKeyboardTip(app)
         XCTAssertTrue(app.buttons["stacked-prompt-2"].exists, "the card that was open goes back to its place")
         snap("day-card-opened")
 
@@ -48,6 +49,7 @@ final class DayTests: JournalUITestCase {
         let body = el(app, "prompt-body-501")
         XCTAssertTrue(body.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        dismissKeyboardTip(app)
         body.typeText("What do I want from this weekend?")
         snap("day-own-question")
     }

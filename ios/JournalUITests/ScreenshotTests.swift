@@ -9,6 +9,7 @@ final class ScreenshotTests: JournalUITestCase {
         snap("01-sign-in")
 
         email.tap()
+        dismissKeyboardTip(app)
         email.typeText("demo@example.com")
         app.secureTextFields["password"].tap()
         app.secureTextFields["password"].typeText("password123")
@@ -18,9 +19,10 @@ final class ScreenshotTests: JournalUITestCase {
         snap("02-today")
 
         openMenu(app, "Settings")
-        XCTAssertTrue(el(app, "settings-email").waitForExistence(timeout: 10))
+        XCTAssertTrue(el(app, "template-11").waitForExistence(timeout: 10))
         snap("03-settings")
         reveal(app.buttons["sign-out"], in: app)
+        XCTAssertTrue(el(app, "settings-email").exists)
         app.buttons["sign-out"].tap()
         app.buttons["Sign out"].firstMatch.tap()
         XCTAssertTrue(app.textFields["email"].waitForExistence(timeout: 10))
@@ -31,6 +33,7 @@ final class ScreenshotTests: JournalUITestCase {
         let email = app.textFields["email"]
         XCTAssertTrue(email.waitForExistence(timeout: 10))
         email.tap()
+        dismissKeyboardTip(app)
         email.typeText("demo@example.com")
         app.secureTextFields["password"].tap()
         app.secureTextFields["password"].typeText("wrong")

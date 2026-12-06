@@ -37,8 +37,8 @@ struct DayView: View {
                         .minimumScaleFactor(0.72)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("day-title")
-                        .padding(.top, 6)
-                        .padding(.bottom, 22)
+                        .padding(.top, HorizonView.titleInset)
+                        .padding(.bottom, 24)
                         .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { titleHidden = $0 }
 
                     content
@@ -165,6 +165,7 @@ private struct DayCards: View {
         }
         // Cards reach halfway into the page gutter: they carry their own padding.
         .padding(.horizontal, -10)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("day-page")
     }
 

@@ -48,6 +48,7 @@ struct PastDaysView: View {
         .scrollContentBackground(.hidden)
         .background(Color.base.ignoresSafeArea())
         .navigationTitle("Past days")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Go to a date", systemImage: "calendar") { choosingDate = true }

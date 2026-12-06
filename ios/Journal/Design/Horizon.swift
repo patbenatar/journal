@@ -105,7 +105,11 @@ enum Sky {
 /// Draws the sky. Sits behind a screen's content at the top, edge to edge;
 /// `scrollOffset` lets it sink and fade a little as the page scrolls.
 struct HorizonView: View {
-    var height: CGFloat = 460
+    /// How far below the top of the content a page's title sits, so it
+    /// rests in the sky just above the waterline, with the cards on the water.
+    static let titleInset: CGFloat = 92
+
+    var height: CGFloat = 430
     var scrollOffset: CGFloat = 0
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -121,7 +125,7 @@ struct HorizonView: View {
         .frame(maxWidth: .infinity)
         .offset(y: -max(0, scrollOffset) * 0.35)
         .opacity(1 - min(max(scrollOffset, 0) / (height * 0.9), 0.85))
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.62), .init(color: .clear, location: 1)],
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
                              startPoint: .top, endPoint: .bottom))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -136,6 +140,10 @@ private struct HorizonCanvas: View {
 
     /// Where the sky meets the water, as a fraction of the height.
     static let waterline: CGFloat = 0.6
+
+    /// The sun rises on the right and sets on the left, so the morning sun
+    /// (when most pages are written) sits clear of the title.
+    static func sunX(_ progress: Double, width: CGFloat) -> CGFloat { width * (0.84 - 0.68 * progress) }
 
     var body: some View {
         let sky = Sky.palette(hour: hour, dark: dark)
@@ -193,22 +201,22 @@ private struct HorizonCanvas: View {
         // The moon rides the night's arc the way the sun rides the day's.
         let progress = isMoon ? Sky.sunProgress(hour: hour + 12) : Sky.sunProgress(hour: hour)
         let lift = isMoon ? sin(progress * .pi) * night : max(altitude, -0.1)
-        let x = size.width * (0.18 + 0.64 * progress)
+        let x = Self.sunX(progress, width: size.width)
         let y = waterY - CGFloat(lift) * waterY * 0.78 + (isMoon ? 0 : 6)
         let breathe = 1 + 0.04 * sin(t / 11 * 2 * .pi)
 
         let (core, halo, glowAlpha): (Color, Color, Double) = isMoon
             ? (.white, Color(red: 0.80, green: 0.85, blue: 1.0), 0.5 * night)
-            : (Color(red: 1, green: 0.98, blue: 0.92), Color(red: 1, green: 0.86, blue: 0.68), dark ? 0.55 : 0.85)
+            : (Color(red: 1, green: 0.96, blue: 0.86), Color(red: 1, green: 0.82, blue: 0.6), dark ? 0.6 : 1)
         guard glowAlpha > 0.02 else { return }
 
         var sky = context
         sky.clip(to: Path(CGRect(x: 0, y: 0, width: size.width, height: waterY)))
-        let haloRadius = (isMoon ? 90.0 : 150.0) * breathe
+        let haloRadius = (isMoon ? 90.0 : 170.0) * breathe
         sky.fill(Path(ellipseIn: CGRect(x: x - haloRadius, y: y - haloRadius, width: haloRadius * 2, height: haloRadius * 2)),
-                 with: .radialGradient(Gradient(colors: [halo.opacity(glowAlpha * 0.55), halo.opacity(0)]),
+                 with: .radialGradient(Gradient(colors: [halo.opacity(glowAlpha * 0.6), halo.opacity(glowAlpha * 0.18), halo.opacity(0)]),
                                        center: CGPoint(x: x, y: y), startRadius: 0, endRadius: haloRadius))
-        let r = isMoon ? 13.0 : 22.0
+        let r = isMoon ? 13.0 : 24.0
         sky.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
                  with: .radialGradient(Gradient(colors: [core.opacity(glowAlpha), core.opacity(glowAlpha * 0.6), core.opacity(0)]),
                                        center: CGPoint(x: x, y: y), startRadius: 0, endRadius: r * 1.25))
@@ -220,7 +228,7 @@ private struct HorizonCanvas: View {
         let waterY = size.height * Self.waterline
         let isMoon = Sky.sunAltitude(hour: hour) < 0
         let progress = isMoon ? Sky.sunProgress(hour: hour + 12) : Sky.sunProgress(hour: hour)
-        let pathX = size.width * (0.18 + 0.64 * progress)
+        let pathX = Self.sunX(progress, width: size.width)
         let pathStrength = isMoon ? night * 0.5 : light
         let tint: Color = isMoon ? Color(red: 0.85, green: 0.9, blue: 1) : (dark ? sky.glow.mix(RGB(r: 1, g: 0.9, b: 0.75), 0.6).color : .white)
 

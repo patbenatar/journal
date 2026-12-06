@@ -21,6 +21,7 @@ final class SettingsTests: JournalUITestCase {
         let app = openSettings()
         app.buttons["add-fixed"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new question takes the cursor")
+        dismissKeyboardTip(app)
         app.typeText("What did I learn today?")
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
     }
