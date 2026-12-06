@@ -108,7 +108,11 @@ struct DayView: View {
                 Button(model.showAll ? "Show one question at a time" : "Show all questions",
                        systemImage: model.showAll ? "arrow.down.and.line.horizontal.and.arrow.up" : "arrow.up.and.line.horizontal.and.arrow.down") {
                     focus = nil
-                    Motion.animate(reduceMotion, Motion.open) { model.showAll.toggle() }
+                    Motion.animate(reduceMotion, Motion.open) {
+                        model.showAll.toggle()
+                        model.noneOpen = false
+                        model.collapsedInAll = []
+                    }
                 }
                 .accessibilityIdentifier("toggle-view")
 
@@ -132,7 +136,7 @@ struct DayView: View {
         case .failed(let message):
             EmptyPage(title: "This page didn't load.", message: message, action: "Try again") { Task { await model.load() } }
         case .ready:
-            DayCards(model: model, focus: $focus) { key in open(key) }
+            DayCards(model: model, focus: $focus, open: open, collapse: collapse)
         }
     }
 
@@ -149,26 +153,54 @@ struct DayView: View {
     /// with writing you tap where you want to carry on.
     private func open(_ key: CardKey) {
         let field = target(for: key)
-        let landing = landingOffset(for: key)
         let autofocus = isEmpty(field)
         focus = nil
+        if model.showAll {
+            // Every card is open but this one: it unfolds where it is.
+            Motion.animate(reduceMotion, Motion.open) {
+                model.collapsedInAll.remove(key)
+            } completion: {
+                if autofocus { focusSoon(field) }
+            }
+            return
+        }
+        let landing = landingOffset(for: key)
         Motion.animate(reduceMotion, Motion.open) {
             model.active = key
+            model.noneOpen = false
             if let landing {
                 scrollPosition.scrollTo(y: landing)
             } else {
                 scrollPosition.scrollTo(id: key, anchor: .top)
             }
         } completion: {
-            guard autofocus, model.active == key else { return }
-            Task {
-                // A focus request made before the field exists is dropped, so
-                // keep asking until the cursor is really there.
-                for _ in 0..<10 {
-                    focus = field
-                    if focus == field { break }
-                    try? await Task.sleep(for: .milliseconds(40))
-                }
+            guard autofocus, model.active == key, !model.noneOpen else { return }
+            focusSoon(field)
+        }
+    }
+
+    private func focusSoon(_ field: DayFocus) {
+        Task {
+            // A focus request made before the field exists is dropped, so
+            // keep asking until the cursor is really there.
+            for _ in 0..<10 {
+                focus = field
+                if focus == field { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        }
+    }
+
+    /// Folds an open card back to its one line (its question was tapped).
+    /// One at a time, the whole page becomes a single pile, seen from the top.
+    private func collapse(_ key: CardKey) {
+        focus = nil
+        Motion.animate(reduceMotion, Motion.open) {
+            if model.showAll {
+                model.collapsedInAll.insert(key)
+            } else {
+                model.noneOpen = true
+                scrollPosition.scrollTo(edge: .top)
             }
         }
     }
@@ -221,19 +253,24 @@ private struct DayCards: View {
     @Bindable var model: DayModel
     var focus: FocusState<DayFocus?>.Binding
     let open: (CardKey) -> Void
+    let collapse: (CardKey) -> Void
 
     var body: some View {
         let keys = model.keys
-        let openKey = model.openKey
-        let openIndex = keys.firstIndex(of: openKey) ?? 0
+        let openKey: CardKey? = model.noneOpen ? nil : model.openKey
+        let openIndex = openKey.flatMap { keys.firstIndex(of: $0) } ?? -1
 
         VStack(spacing: model.showAll ? 16 : 0) {
             ForEach(Array(keys.enumerated()), id: \.element) { index, key in
-                let mode: CardMode = model.showAll ? .all : (key == openKey ? .open : .stacked)
+                let mode: CardMode = model.showAll
+                    ? (model.collapsedInAll.contains(key) ? .stacked : .all)
+                    : (key == openKey ? .open : .stacked)
                 // The last card of each pile shows in full; the others tuck
-                // under the next card, showing their first line.
-                let endsPile = mode == .stacked && (index == openIndex - 1 || index == keys.count - 1)
+                // under the next card, showing their first line. With every
+                // card open, a folded one stands on its own.
+                let endsPile = mode == .stacked && (model.showAll || index == openIndex - 1 || index == keys.count - 1)
                 DayCard(model: model, key: key, mode: mode, endsPile: endsPile, focus: focus) { open(key) }
+                    .environment(\.collapseCard, mode == .stacked ? nil : { collapse(key) })
                     .padding(.bottom, bottomSpacing(mode: mode, endsPile: endsPile, isLast: index == keys.count - 1))
                     // Later cards lie over earlier ones in a pile.
                     .zIndex(Double(index))
@@ -249,6 +286,7 @@ private struct DayCards: View {
     }
 
     private func bottomSpacing(mode: CardMode, endsPile: Bool, isLast: Bool) -> CGFloat {
+        if model.showAll { return 0 }
         switch mode {
         case .all: 0
         case .open: isLast ? 0 : 20
@@ -388,6 +426,9 @@ struct PromptCardContent: View {
             HStack(alignment: .top, spacing: 8) {
                 question
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // Your own question's text is editable, so tapping it
+                    // edits rather than folds the card.
+                    .collapsesCard(prompt.kind != .custom || prompt.status != .ready)
                 options
             }
             if prompt.status == .ready {
@@ -458,6 +499,7 @@ struct PromptCardContent: View {
                 .foregroundStyle(Color.soft)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("question-\(prompt.id)")
         }
     }
 
@@ -504,6 +546,9 @@ struct NotesCardContent: View {
                 .font(.serif(23))
                 .foregroundStyle(Color.soft)
                 .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .collapsesCard()
+                .accessibilityIdentifier("notes-question")
             TextField("Write freely…", text: Binding(get: { model.notes }, set: { model.setNotes($0) }), axis: .vertical)
                 .font(.writing)
                 .lineSpacing(6)
@@ -578,4 +623,31 @@ struct EmptyPage: View {
         .padding(.top, 30)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+extension EnvironmentValues {
+    /// Folds the card this view sits in back to its one line; nil when the
+    /// card isn't open.
+    @Entry var collapseCard: (() -> Void)? = nil
+}
+
+private struct CollapsesCard: ViewModifier {
+    let enabled: Bool
+    @Environment(\.collapseCard) private var collapseCard
+
+    func body(content: Content) -> some View {
+        if enabled, let collapseCard {
+            content
+                .contentShape(.rect)
+                .onTapGesture(perform: collapseCard)
+                .accessibilityAction(named: "Close this question", collapseCard)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Tapping an open card's question folds the card back to its one line.
+    func collapsesCard(_ enabled: Bool = true) -> some View { modifier(CollapsesCard(enabled: enabled)) }
 }

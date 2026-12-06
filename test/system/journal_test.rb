@@ -150,6 +150,25 @@ class JournalTest < ApplicationSystemTestCase
     assert_equal "General thoughts", page.evaluate_script("document.activeElement.getAttribute('aria-label')")
   end
 
+  test "tapping an open card's question folds it" do
+    sign_in_as(create_user)
+    find("[data-testid=prompt-card][data-state=open] [data-testid=question]").click
+    assert_no_selector "[data-state=open]"
+    assert_selector "[data-testid=prompt-card][data-state=stacked]", count: 3
+
+    open_card("[data-testid=notes-card]")
+    find("[data-testid=notes-card][data-state=open] [data-testid=question]").click
+    assert_selector "[data-testid=notes-card][data-state=stacked]"
+
+    # With every card open, only the tapped one folds, and opens again in place.
+    find("[data-testid=toggle-view]").click
+    first("[data-testid=prompt-card][data-state=all] [data-testid=question]").click
+    assert_selector "[data-testid=prompt-card][data-state=stacked]", count: 1
+    assert_selector "[data-testid=prompt-card][data-state=all]", count: 2
+    find("[data-testid=prompt-card][data-state=stacked]").click
+    assert_no_selector "[data-state=stacked]"
+  end
+
   test "show all questions opens every card, and the choice is remembered" do
     sign_in_as(create_user)
     find("[data-testid=toggle-view]").click

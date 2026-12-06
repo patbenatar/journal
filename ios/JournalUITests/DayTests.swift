@@ -92,6 +92,30 @@ final class DayTests: JournalUITestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }
 
+    func testTappingAnOpenQuestionFoldsItsCard() {
+        let app = waitForToday(launch())
+        app.buttons["stacked-prompt-1"].tap()
+        let question = el(app, "question-1")
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        question.tap()
+        XCTAssertTrue(app.buttons["stacked-prompt-1"].waitForExistence(timeout: 5), "the card folds back into the pile")
+        XCTAssertFalse(el(app, "prompt-card-1").exists)
+        XCTAssertFalse(el(app, "prompt-card-2").exists, "no card is open")
+        snap("day-all-folded")
+        app.buttons["stacked-prompt-2"].tap()
+        XCTAssertTrue(el(app, "prompt-card-2").waitForExistence(timeout: 5), "a folded pile still opens")
+
+        // With every card open, only the tapped one folds.
+        app.buttons["toggle-view"].tap()
+        XCTAssertTrue(el(app, "question-1").waitForExistence(timeout: 5))
+        el(app, "question-1").tap()
+        XCTAssertTrue(app.buttons["stacked-prompt-1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(el(app, "response-2").exists, "the others stay open")
+        snap("day-all-open-one-folded")
+        app.buttons["stacked-prompt-1"].tap()
+        XCTAssertTrue(el(app, "response-1").waitForExistence(timeout: 5))
+    }
+
     func testShowAllAndBack() {
         let app = waitForToday(launch())
         app.buttons["toggle-view"].tap()

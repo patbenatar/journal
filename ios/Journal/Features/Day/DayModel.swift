@@ -30,6 +30,11 @@ final class DayModel {
     private(set) var bodies: [Int: String] = [:]
     private(set) var notes = ""
     var active: CardKey?
+    /// One at a time, with every card folded back into the pile (its open
+    /// card's question was tapped).
+    var noneOpen = false
+    /// Every card open, except these, folded back to their one line.
+    var collapsedInAll: Set<CardKey> = []
     /// Every card open at once, or one at a time. Remembered per device.
     var showAll: Bool {
         didSet { UserDefaults.standard.set(showAll, forKey: Self.showAllKey) }

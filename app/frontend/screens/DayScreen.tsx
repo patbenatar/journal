@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { api, ApiError, type Entry, type EntryPrompt } from "../lib/api"
 import { monthDay, todayIso, weekday } from "../lib/dates"
@@ -54,7 +54,16 @@ const SLOW_POLL_MS = 30_000
 export function DayScreen({ date }: { date: string }) {
   const [state, setState] = useState<State>({ kind: "loading" })
   const [activeKey, setActiveKey] = useState<string | null>(null)
-  const [view, setView] = useDayView()
+  const [view, setStoredView] = useDayView()
+  // One at a time with every card folded back into the pile (its open card's
+  // question was tapped), or every card open except the folded ones.
+  const [noneOpen, setNoneOpen] = useState(false)
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  const setView = (v: View) => {
+    setStoredView(v)
+    setNoneOpen(false)
+    setFolded(new Set())
+  }
   const today = todayIso()
   const isFuture = date > today
 
@@ -152,8 +161,28 @@ export function DayScreen({ date }: { date: string }) {
   // itself, so the card is rendered synchronously (flushSync) and focused
   // right here rather than in an effect.
   const open = (key: string) => {
-    flushSync(() => setActiveKey(key))
+    flushSync(() => {
+      if (view === "all") {
+        setFolded((f) => new Set([...f].filter((k) => k !== key)))
+      } else {
+        setActiveKey(key)
+        setNoneOpen(false)
+      }
+    })
     focusCard(key)
+  }
+
+  // Tapping an open card's question folds it back to its one line. One at a
+  // time, the whole page becomes a single pile, seen from the top.
+  const close = (key: string) => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    if (view === "all") {
+      setFolded((f) => new Set(f).add(key))
+    } else {
+      setNoneOpen(true)
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" })
+    }
   }
 
   const focusCard = (key: string) => {
@@ -210,8 +239,11 @@ export function DayScreen({ date }: { date: string }) {
             date={date}
             isToday={date === today}
             view={view}
-            activeKey={activeKey}
+            activeKey={noneOpen ? null : activeKey}
+            noneOpen={noneOpen}
+            folded={folded}
             onOpen={open}
+            onClose={close}
             onActivate={setActiveKey}
             onRemove={removePrompt}
             onRegenerate={regenerate}
@@ -226,23 +258,29 @@ type CardMode = "open" | "stacked" | "all"
 
 // Every card stays mounted under one parent (keyed), so moving between open
 // and stacked never drops what's being typed or its pending autosave.
-function DayCards({ entry, date, isToday, view, activeKey, onOpen, onActivate, onRemove, onRegenerate }: {
+function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onOpen, onClose, onActivate, onRemove, onRegenerate }: {
   entry: Entry
   date: string
   isToday: boolean
   view: View
   activeKey: string | null
+  noneOpen: boolean
+  folded: ReadonlySet<string>
   onOpen: (key: string) => void
+  onClose: (key: string) => void
   onActivate: (key: string) => void
   onRemove: (p: EntryPrompt) => void
   onRegenerate: (p: EntryPrompt) => void
 }) {
   const keys = [...entry.prompts.map(promptKey), NOTES_KEY]
   const active = activeKey && keys.includes(activeKey) ? activeKey : keys[0]
-  const modeFor = (key: string): CardMode => (view === "all" ? "all" : key === active ? "open" : "stacked")
+  const modeFor = (key: string): CardMode =>
+    view === "all" ? (folded.has(key) ? "stacked" : "all") : !noneOpen && key === active ? "open" : "stacked"
   // The stacked card just above the open one ends its pile in full, leaving
   // the same gap as below, so the open card floats between the two stacks.
-  const aboveOpen = view === "all" ? null : keys[keys.indexOf(active) - 1]
+  const aboveOpen = view === "all" || noneOpen ? null : keys[keys.indexOf(active) - 1]
+  // With every card open, a folded one stands on its own.
+  const alone = view === "all"
   const byKey = new Map(entry.prompts.map((p) => [promptKey(p), p]))
 
   return (
@@ -257,8 +295,10 @@ function DayCards({ entry, date, isToday, view, activeKey, onOpen, onActivate, o
               prompt={p}
               mode={modeFor(key)}
               endsPile={key === aboveOpen}
+              alone={alone}
               isToday={isToday}
               onOpen={() => onOpen(key)}
+              onClose={() => onClose(key)}
               onActivate={() => onActivate(key)}
               onRemove={() => onRemove(p)}
               onRegenerate={() => onRegenerate(p)}
@@ -270,7 +310,9 @@ function DayCards({ entry, date, isToday, view, activeKey, onOpen, onActivate, o
               initial={entry.notes}
               mode={modeFor(key)}
               endsPile={key === aboveOpen}
+              alone={alone}
               onOpen={() => onOpen(key)}
+              onClose={() => onClose(key)}
               onActivate={() => onActivate(key)}
             />
           )
@@ -289,9 +331,10 @@ function openCardClass(mode: CardMode) {
     : "day-card px-[22px] pt-[22px] pb-5 motion-safe:animate-[settle_400ms_ease-out]"
 }
 
-function StackedCard({ cardKey, label, answered, endsPile, onOpen, testId, kind }: {
+function StackedCard({ cardKey, label, answered, endsPile, alone, onOpen, testId, kind }: {
   cardKey: string
   endsPile?: boolean
+  alone?: boolean
   label: string
   answered: boolean
   onOpen: () => void
@@ -299,7 +342,7 @@ function StackedCard({ cardKey, label, answered, endsPile, onOpen, testId, kind 
   kind?: string
 }) {
   return (
-    <button type="button" onClick={onOpen} className={`day-card-stacked ${endsPile ? "mb-5 h-auto pb-[18px]" : ""}`} data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked">
+    <button type="button" onClick={onOpen} className={`day-card-stacked ${alone ? "mb-0! h-auto pb-[18px]" : endsPile ? "mb-5 h-auto pb-[18px]" : ""}`} data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked">
       <span
         aria-hidden
         className={`mt-[7px] size-[9px] shrink-0 rounded-full ${answered ? "bg-sage" : "border-[1.5px] border-faint"}`}
@@ -310,12 +353,14 @@ function StackedCard({ cardKey, label, answered, endsPile, onOpen, testId, kind 
   )
 }
 
-function PromptCard({ prompt, mode, endsPile, isToday, onOpen, onActivate, onRemove, onRegenerate }: {
+function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, onActivate, onRemove, onRegenerate }: {
   prompt: EntryPrompt
   mode: CardMode
   endsPile: boolean
+  alone: boolean
   isToday: boolean
   onOpen: () => void
+  onClose: () => void
   onActivate: () => void
   onRemove: () => void
   onRegenerate: () => void
@@ -368,7 +413,7 @@ function PromptCard({ prompt, mode, endsPile, isToday, onOpen, onActivate, onRem
         : prompt.status === "failed"
           ? "No question came through this time."
           : (prompt.kind === "custom" ? body : prompt.body) || "Your own question"
-    return <StackedCard cardKey={promptKey(prompt)} endsPile={endsPile} label={label} answered={!!response.trim()} onOpen={onOpen} testId="prompt-card" kind={prompt.kind} />
+    return <StackedCard cardKey={promptKey(prompt)} endsPile={endsPile} alone={alone} label={label} answered={!!response.trim()} onOpen={onOpen} testId="prompt-card" kind={prompt.kind} />
   }
 
   const questionSize = "text-[23px]"
@@ -408,7 +453,9 @@ function PromptCard({ prompt, mode, endsPile, isToday, onOpen, onActivate, onRem
               className={`writing ${questionSize} leading-snug text-soft`}
             />
           ) : (
-            <h2 className={`font-serif ${questionSize} leading-snug font-normal text-soft`} data-testid="prompt-body">{prompt.body}</h2>
+            <h2 className={`font-serif ${questionSize} leading-snug font-normal text-soft`} data-testid="prompt-body">
+              <QuestionButton onClose={onClose}>{prompt.body}</QuestionButton>
+            </h2>
           )}
         </div>
         <button type="button" aria-label="Prompt options" onClick={() => setMenuOpen(true)} className="-mt-1 -mr-2.5 rounded-full p-2.5 text-soft/70 active:bg-sage-wash">
@@ -436,24 +483,28 @@ function PromptCard({ prompt, mode, endsPile, isToday, onOpen, onActivate, onRem
 
 const NOTES_QUESTION = "Anything else on your mind?"
 
-function NotesCard({ date, initial, mode, endsPile, onOpen, onActivate }: {
+function NotesCard({ date, initial, mode, endsPile, alone, onOpen, onClose, onActivate }: {
   date: string
   initial: string
   mode: CardMode
   endsPile: boolean
+  alone: boolean
   onOpen: () => void
+  onClose: () => void
   onActivate: () => void
 }) {
   const [notes, setNotes] = useState(initial)
   useAutosave(`notes-${date}`, notes, (v, { keepalive }) => api.patch(`/api/entries/${date}`, { entry: { notes: v } }, { keepalive }))
 
   if (mode === "stacked") {
-    return <StackedCard cardKey={NOTES_KEY} endsPile={endsPile} label={NOTES_QUESTION} answered={!!notes.trim()} onOpen={onOpen} testId="notes-card" />
+    return <StackedCard cardKey={NOTES_KEY} endsPile={endsPile} alone={alone} label={NOTES_QUESTION} answered={!!notes.trim()} onOpen={onOpen} testId="notes-card" />
   }
 
   return (
     <section className={openCardClass(mode)} data-card-key={NOTES_KEY} data-testid="notes-card" data-state={mode} onFocusCapture={onActivate}>
-      <h2 className={`font-serif text-[23px] leading-snug font-normal text-soft`}>{NOTES_QUESTION}</h2>
+      <h2 className="font-serif text-[23px] leading-snug font-normal text-soft">
+        <QuestionButton onClose={onClose}>{NOTES_QUESTION}</QuestionButton>
+      </h2>
       <AutoTextarea
         value={notes}
         onChange={setNotes}
@@ -506,4 +557,13 @@ function holdKeyboard() {
   document.body.appendChild(el)
   el.focus({ preventScroll: true })
   return el
+}
+
+// An open card's question: tapping it folds the card back to its one line.
+function QuestionButton({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClose} aria-expanded="true" data-testid="question" className="w-full cursor-pointer text-left">
+      {children}
+    </button>
+  )
 }
