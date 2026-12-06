@@ -35,7 +35,6 @@ struct HomeView: View {
                     }
                 }
         }
-        .overlay(alignment: .bottom) { SaveIndicator().padding(.bottom, 10) }
         .sheet(isPresented: $showingSettings) { SettingsView() }
         .animation(Motion.gentle, value: keyboardVisible)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
@@ -76,40 +75,38 @@ struct CornerMenu: View {
     }
 }
 
-/// "Saved" shows for a moment after writing is saved, then fades; "Not
-/// saved" stays until a retry succeeds. Sits just above the keyboard.
-struct SaveIndicator: View {
+/// The middle of the navigation bar: "Saved" for a moment after writing is
+/// saved, "Not saved" until a retry succeeds, and otherwise `title` (when
+/// there is one to show). It stays in view above the keyboard.
+struct SaveStatusTitle: View {
+    var title: String?
     @Environment(SaveCenter.self) private var saves
     @State private var showSaved = false
 
     var body: some View {
-        Group {
+        ZStack {
             if saves.status == .failed {
-                label("Not saved. Trying again…", systemImage: "exclamationmark.circle", color: .rose)
+                Label("Not saved. Trying again…", systemImage: "exclamationmark.circle")
+                    .foregroundStyle(Color.rose)
                     .accessibilityIdentifier("save-failed")
             } else if showSaved {
-                label("Saved", systemImage: "checkmark", color: .sage)
+                Label("Saved", systemImage: "checkmark")
+                    .foregroundStyle(Color.sage)
                     .accessibilityIdentifier("save-saved")
+            } else if let title {
+                Text(title).font(.serif(17)).foregroundStyle(Color.ink)
             }
         }
-        .animation(.easeInOut(duration: 0.4), value: showSaved)
-        .animation(.easeInOut(duration: 0.4), value: saves.status)
+        .font(.system(size: 14))
+        .transition(.opacity)
+        .animation(.easeInOut(duration: 0.35), value: showSaved)
+        .animation(.easeInOut(duration: 0.35), value: saves.status)
+        .animation(.easeInOut(duration: 0.35), value: title)
         .task(id: saves.savedTick) {
             guard saves.savedTick > 0 else { return }
             showSaved = true
             try? await Task.sleep(for: .seconds(1))
             showSaved = false
         }
-        .allowsHitTesting(false)
-    }
-
-    private func label(_ text: String, systemImage: String, color: Color) -> some View {
-        Label(text, systemImage: systemImage)
-            .font(.system(size: 13, weight: .regular))
-            .foregroundStyle(color)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .glassEffect(.regular, in: .capsule)
-            .transition(.opacity)
     }
 }

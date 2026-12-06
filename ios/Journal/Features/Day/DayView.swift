@@ -72,11 +72,7 @@ struct DayView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             // The date rides in the bar once its heading has scrolled away.
-            Text(model.date.title)
-                .font(.serif(17))
-                .foregroundStyle(Color.ink)
-                .opacity(titleHidden ? 1 : 0)
-                .animation(Motion.gentle, value: titleHidden)
+            SaveStatusTitle(title: titleHidden ? model.date.title : nil)
         }
         if model.state == .ready {
             ToolbarItemGroup(placement: .topBarTrailing) {
