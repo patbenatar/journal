@@ -46,10 +46,6 @@
   --dusk: #635e9b;        /* AI-written prompts */
   --dusk-wash: #e4e2f0;
   --rose: #a5534f;        /* removing things */
-
-  /* Horizon glow (set per time of day below). */
-  --horizon-a: #dfe9ec;
-  --horizon-b: #e6ece9;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -64,22 +60,11 @@
     --dusk: #aaa5da;
     --dusk-wash: #22213a;
     --rose: #d78f8a;
-    --horizon-a: #1a2a33;
-    --horizon-b: #141e21;
   }
 }
 
-/* The horizon follows the time of day (data-time on <html>, set by the app). */
-:root[data-time="dawn"]  { --horizon-a: #f0e1dc; --horizon-b: #e9e6ec; }
-:root[data-time="day"]   { --horizon-a: #d9e8ee; --horizon-b: #e3ece9; }
-:root[data-time="dusk"]  { --horizon-a: #e2dcec; --horizon-b: #ebe3e3; }
-:root[data-time="night"] { --horizon-a: #d6dce9; --horizon-b: #e2e6ec; }
 @media (prefers-color-scheme: dark) {
   .day-card, .day-card-stacked { box-shadow: 0 -1px 0 rgb(255 255 255 / 0.03), 0 12px 32px rgb(0 0 0 / 0.25); }
-  :root[data-time="dawn"]  { --horizon-a: #2c2430; --horizon-b: #1b1d24; }
-  :root[data-time="day"]   { --horizon-a: #1a2d35; --horizon-b: #152024; }
-  :root[data-time="dusk"]  { --horizon-a: #262338; --horizon-b: #1a1b26; }
-  :root[data-time="night"] { --horizon-a: #141d33; --horizon-b: #11171f; }
 }
 
 @theme {
@@ -175,22 +160,8 @@
 
   .safe-top { padding-top: env(safe-area-inset-top); }
   .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
-
-  /* The horizon: a soft glow at the top of the page that shifts with the
-     time of day and breathes very slowly (one cycle ≈ a calm breath x2). */
-  .horizon {
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 340px;
-    pointer-events: none;
-    background:
-      radial-gradient(120% 90% at 50% -10%, var(--horizon-a) 0%, transparent 70%),
-      linear-gradient(to bottom, var(--horizon-b), transparent);
-    animation: breathe 12s ease-in-out infinite;
-  }
 }
 
-@keyframes breathe { 0%, 100% { opacity: 0.75 } 50% { opacity: 1 } }
 @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes rise { from { transform: translateY(14px); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes settle { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
@@ -203,6 +174,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shimmer, .horizon { animation: none; }
-  .horizon { opacity: 1; }
+  .shimmer { animation: none; }
 }

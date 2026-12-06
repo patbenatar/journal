@@ -172,7 +172,6 @@ export function DayScreen({ date }: { date: string }) {
 
   return (
     <div className="relative">
-      <div className="horizon" aria-hidden />
       <div className="app-shell app-gutter relative pb-40">
         <ScreenHeader
           title={<span data-testid="day-title">{weekday(date)}, {monthDay(date)}</span>}

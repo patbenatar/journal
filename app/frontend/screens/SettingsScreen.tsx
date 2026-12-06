@@ -50,7 +50,6 @@ export function SettingsScreen({ me, onMeChange }: { me: Me; onMeChange: (me: Me
 
   return (
     <div className="relative">
-      <div className="horizon" aria-hidden />
       <div className="app-shell app-gutter relative pb-40">
       <ScreenHeader kicker="Make it yours" title="Settings" />
 

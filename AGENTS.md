@@ -112,9 +112,9 @@ keep the `js` service running or `npm run build`).
     settings/history rows use `.group-surface`.
   - Copy is sentence case and gentle: no all-caps labels, no middle-dot meta
     strings, no exclamation marks. Errors say what happened and what to do.
-  - The one bold element is the `.horizon` glow, tinted by time of day
-    (`<html data-time>`, `app/frontend/lib/timeOfDay.ts`), breathing slowly.
-    Don't add other ambient motion; respect `prefers-reduced-motion`.
+  - The page is one flat color (`--base`, matching `theme-color`), so the app
+    meets the iOS status bar seamlessly. No gradients or glows behind the
+    header; no ambient motion; respect `prefers-reduced-motion`.
 - **The ChatGPT connector** is an MCP server at `/mcp` behind the app's own
   OAuth 2.1 server (`app/controllers/oauth`, `app/services/oauth`,
   `app/services/mcp/server.rb`). MCP tools call the same services as the UI

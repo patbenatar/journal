@@ -47,7 +47,6 @@ export function HistoryScreen() {
 
   return (
     <div className="relative">
-      <div className="horizon" aria-hidden />
       <div className="app-shell app-gutter relative pb-40">
         <ScreenHeader
           kicker="Your pages"

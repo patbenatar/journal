@@ -18,8 +18,4 @@
 <link rel="apple-touch-icon" href="/icons/v3/apple-touch-icon.png">
 <link rel="preload" href="/fonts/lexend-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<%# Time of day for the horizon glow, set before first paint (see app/frontend/lib/timeOfDay.ts). %>
-<script>
-  (function () { var h = new Date().getHours(); document.documentElement.dataset.time = h >= 5 && h < 10 ? "dawn" : h >= 10 && h < 17 ? "day" : h >= 17 && h < 21 ? "dusk" : "night" })()
-</script>
 <%= stylesheet_link_tag :app %>
