@@ -81,4 +81,17 @@ enum Motion {
             withAnimation(animation, body)
         }
     }
+
+    /// The same, then `completion` once the motion has finished.
+    @MainActor static func animate(_ reduceMotion: Bool, _ animation: Animation, _ body: () -> Void,
+                                   completion: @escaping () -> Void) {
+        if reduceMotion {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t, body)
+            completion()
+        } else {
+            withAnimation(animation, completionCriteria: .logicallyComplete, body, completion: completion)
+        }
+    }
 }

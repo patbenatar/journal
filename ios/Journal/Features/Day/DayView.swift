@@ -20,8 +20,7 @@ final class ScrollTracker {
 /// below; cards never change order. Or every card open at once.
 ///
 /// Opening a card is one motion: the card grows in place while the page
-/// glides it to the top, and only once it has settled does the keyboard rise
-/// (a keyboard arriving mid-animation makes the page lurch).
+/// glides it to its top. The keyboard never moves the page (see `open`).
 struct DayView: View {
     @State private var model: DayModel
     @Environment(Session.self) private var session
@@ -139,11 +138,20 @@ struct DayView: View {
 
     /// Opens a card in place and glides it to the top in the same motion:
     /// where the card will land is worked out from the new layout up front,
-    /// so the page's scroll and the cards' change of shape are one animation.
-    /// The cursor goes in as it opens.
+    /// so the page's scroll and the cards' change of shape are one animation,
+    /// and nothing else moves the page.
+    ///
+    /// The keyboard must never scroll the page on its own: a focused field
+    /// makes iOS scroll its cursor into view, which, for a card that already
+    /// has writing, is the end of the text, far below the card's top. So the
+    /// cursor only goes in by itself on an empty card (its cursor sits at the
+    /// top, already in view), and only once the card has landed. On a card
+    /// with writing you tap where you want to carry on.
     private func open(_ key: CardKey) {
         let field = target(for: key)
         let landing = landingOffset(for: key)
+        let autofocus = isEmpty(field)
+        focus = nil
         Motion.animate(reduceMotion, Motion.open) {
             model.active = key
             if let landing {
@@ -151,16 +159,27 @@ struct DayView: View {
             } else {
                 scrollPosition.scrollTo(id: key, anchor: .top)
             }
-        }
-        Task {
-            // A focus request made before the field exists is dropped, so keep
-            // asking until the cursor is really there.
-            for _ in 0..<15 {
-                try? await Task.sleep(for: .milliseconds(40))
-                focus = field
-                if focus == field { break }
+        } completion: {
+            guard autofocus, model.active == key else { return }
+            Task {
+                // A focus request made before the field exists is dropped, so
+                // keep asking until the cursor is really there.
+                for _ in 0..<10 {
+                    focus = field
+                    if focus == field { break }
+                    try? await Task.sleep(for: .milliseconds(40))
+                }
             }
         }
+    }
+
+    private func isEmpty(_ field: DayFocus) -> Bool {
+        let text = switch field {
+        case .response(let id): model.response(id)
+        case .body(let id): model.body(id)
+        case .notes: model.notes
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Where the page should scroll so `key`'s card, once open, sits just

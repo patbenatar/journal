@@ -69,6 +69,27 @@ final class DayTests: JournalUITestCase {
         snap("day-opened-last-card")
     }
 
+    func testOpeningAnAnsweredCardLandsOnItsTopWithoutTheKeyboard() {
+        let app = waitForToday(launch(["-ui-scenario", "long"]))
+        // Start out writing in the empty card, keyboard up.
+        app.buttons["stacked-prompt-3"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        dismissKeyboardTip(app)
+        // Then open the long answer: it lands on its top, not its last line.
+        app.buttons["stacked-prompt-2"].tap()
+        let card = el(app, "prompt-card-2")
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard doesn't scroll to the end of the answer")
+        let barBottom = app.navigationBars.firstMatch.frame.maxY
+        XCTAssertGreaterThanOrEqual(card.frame.minY, barBottom - 1)
+        XCTAssertLessThan(card.frame.minY, barBottom + 40, "the card's top lands right under the toolbar")
+        snap("day-opened-answered-card")
+        // Tapping into the writing carries on from there.
+        el(app, "response-2").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testShowAllAndBack() {
         let app = waitForToday(launch())
         app.buttons["toggle-view"].tap()
