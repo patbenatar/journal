@@ -71,8 +71,10 @@ final class DayTests: JournalUITestCase {
 
     func testOpeningAnAnsweredCardLandsOnItsTopWithoutTheKeyboard() {
         let app = waitForToday(launch(["-ui-scenario", "long"]))
-        // Start out writing in the empty card, keyboard up.
-        app.buttons["stacked-prompt-3"].tap()
+        // Start out writing in the empty card (open first), keyboard up.
+        let fresh = el(app, "response-3")
+        XCTAssertTrue(fresh.waitForExistence(timeout: 5))
+        fresh.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         dismissKeyboardTip(app)
         // Then open the long answer: it lands on its top, not its last line.

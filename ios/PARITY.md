@@ -15,6 +15,7 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Today laid out on first open; the date as the title
 - [x][x] One question open at a time, stacked cards above and below, order kept
 - [x][x] Opening a card focuses its writing and scrolls to it
+  - iOS: the cursor goes in by itself only on an empty card, once it has landed. On a card with writing you tap where you want to carry on, so the keyboard never scrolls the page to the end of an answer.
 - [x][x] Show all questions (remembered per device)
 - [x][x] Autosave every field (debounce, one in flight, retry, flush on background)
 - [x][x] Add your own question; edit its text
