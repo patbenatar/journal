@@ -1,4 +1,4 @@
-# Journal for iOS
+# Journal for iOS ("Still Water" on the home screen)
 
 Native SwiftUI app (iOS 26+), backed by the same JSON API as the web app
 (`/api`, `app/controllers/api`), signed in with a per-device bearer token
@@ -36,6 +36,12 @@ The web app's "still water" design, made native:
   laying a broken path of light on the water, and stars at night. It holds
   still with Reduce Motion. `Sky` is the pure, unit-tested model; tests pin the
   hour with `-ui-hour`.
+
+## Name
+
+Apple reserves "Journal" (its own app), so the bundle and display name are
+**Still Water** (ITMS-90129 otherwise). The App Store Connect record is
+"Journal - Still Water"; inside the app it's still your journal.
 
 ## TestFlight setup (one time)
 
