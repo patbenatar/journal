@@ -68,6 +68,10 @@ extension View {
 enum Motion {
     static let card = Animation.spring(duration: 0.45, bounce: 0.12)
     static let gentle = Animation.easeInOut(duration: 0.35)
+    /// Opening a card: the card grows and the page glides it to the top as
+    /// one smooth, unbouncy motion.
+    static let openDuration: Duration = .milliseconds(420)
+    static let open = Animation.smooth(duration: 0.42)
 
     @MainActor static func animate(_ reduceMotion: Bool, _ animation: Animation = card, _ body: () -> Void) {
         if reduceMotion {

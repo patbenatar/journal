@@ -7,57 +7,64 @@ enum DayFocus: Hashable {
     case notes
 }
 
+/// How far the page has scrolled. Only the horizon reads it, so scrolling
+/// redraws the sky and nothing else.
+@MainActor
+@Observable
+final class ScrollTracker {
+    var offset: CGFloat = 0
+}
+
 /// A day's page: the date over the horizon, then its cards. One question is
 /// open at a time, floating between a pile of stacked cards above it and one
 /// below; cards never change order. Or every card open at once.
+///
+/// Opening a card is one motion: the card grows in place while the page
+/// glides it to the top, and only once it has settled does the keyboard rise
+/// (a keyboard arriving mid-animation makes the page lurch).
 struct DayView: View {
     @State private var model: DayModel
     @Environment(Session.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focus: DayFocus?
-    @State private var scrollOffset: CGFloat = 0
+    @State private var scroll = ScrollTracker()
     @State private var titleHidden = false
-    /// A card to bring to the top of the screen (scrolling happens inside
-    /// the ScrollViewReader, which owns the proxy).
-    @State private var scrollTarget: CardKey?
+    /// The card scrolled to the top (written only to move the page).
+    @State private var position: CardKey?
 
     init(date: DayDate, today: DayDate, client: APIClient, center: SaveCenter) {
         _model = State(initialValue: DayModel(date: date, today: today, client: client, center: center))
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(model.date.title)
-                        .font(.serif(30, weight: .light))
-                        .foregroundStyle(Color.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("day-title")
-                        .padding(.top, HorizonView.titleInset)
-                        .padding(.bottom, 24)
-                        .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { titleHidden = $0 }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.date.title)
+                    .font(.serif(30, weight: .light))
+                    .foregroundStyle(Color.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("day-title")
+                    .padding(.top, HorizonView.titleInset)
+                    .padding(.bottom, 24)
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { titleHidden = $0 }
 
-                    content
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 140)
+                content
             }
-            .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, new in scrollOffset = new }
-            .background(alignment: .top) { HorizonView(scrollOffset: scrollOffset).ignoresSafeArea(edges: .top) }
-            .background(Color.base.ignoresSafeArea())
-            .toolbar { toolbar }
-            .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: scrollTarget) { _, key in
-                guard let key else { return }
-                Motion.animate(reduceMotion, Motion.gentle) { proxy.scrollTo(key, anchor: .top) }
-                scrollTarget = nil
-            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 140)
         }
+        .scrollPosition(id: $position, anchor: .top)
+        .scrollDismissesKeyboard(.interactively)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [scroll] _, new in
+            scroll.offset = new
+        }
+        .background(alignment: .top) { HorizonView(scroll: scroll).ignoresSafeArea(edges: .top) }
+        .background(Color.base.ignoresSafeArea())
+        .toolbar { toolbar }
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             model.onUnauthenticated = { session.signOutLocally() }
             await model.load()
@@ -83,7 +90,8 @@ struct DayView: View {
 
                 Button(model.showAll ? "Show one question at a time" : "Show all questions",
                        systemImage: model.showAll ? "arrow.down.and.line.horizontal.and.arrow.up" : "arrow.up.and.line.horizontal.and.arrow.down") {
-                    Motion.animate(reduceMotion) { model.showAll.toggle() }
+                    focus = nil
+                    Motion.animate(reduceMotion, Motion.open) { model.showAll.toggle() }
                 }
                 .accessibilityIdentifier("toggle-view")
             }
@@ -107,21 +115,26 @@ struct DayView: View {
         }
     }
 
-    /// Opens a card in place, puts the cursor in it and brings its top into view.
+    /// Opens a card in place and glides it to the top in the same motion,
+    /// then puts the cursor in it.
     private func open(_ key: CardKey) {
-        Motion.animate(reduceMotion) { model.active = key }
         let field = target(for: key)
+        // Let go of the keyboard first, so it isn't resizing the page while
+        // the cards move.
+        focus = nil
+        Motion.animate(reduceMotion, Motion.open) {
+            model.active = key
+            position = key
+        }
         Task {
-            // The card's writing area appears with the state change; a focus
-            // request made before it exists is dropped, so keep asking until
-            // the cursor is really there.
+            try? await Task.sleep(for: reduceMotion ? .milliseconds(30) : Motion.openDuration)
+            // A focus request made before the field exists is dropped, so keep
+            // asking until the cursor is really there.
             for _ in 0..<12 {
-                try? await Task.sleep(for: .milliseconds(50))
                 focus = field
                 if focus == field { break }
+                try? await Task.sleep(for: .milliseconds(50))
             }
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 250))
-            scrollTarget = key
         }
     }
 
@@ -141,6 +154,8 @@ struct DayView: View {
     }
 }
 
+enum CardMode { case open, stacked, all }
+
 /// The cards, in their order. All stay alive under one parent, so switching
 /// modes never drops what's being typed.
 private struct DayCards: View {
@@ -159,11 +174,14 @@ private struct DayCards: View {
                 // The last card of each pile shows in full; the others tuck
                 // under the next card, showing their first line.
                 let endsPile = mode == .stacked && (index == openIndex - 1 || index == keys.count - 1)
-                card(key, mode: mode, endsPile: endsPile)
+                DayCard(model: model, key: key, mode: mode, endsPile: endsPile, focus: focus) { open(key) }
                     .padding(.bottom, bottomSpacing(mode: mode, endsPile: endsPile, isLast: index == keys.count - 1))
+                    // Later cards lie over earlier ones in a pile.
+                    .zIndex(Double(index))
                     .id(key)
             }
         }
+        .scrollTargetLayout()
         // Cards reach halfway into the page gutter: they carry their own padding.
         .padding(.horizontal, -10)
         .accessibilityElement(children: .contain)
@@ -177,82 +195,107 @@ private struct DayCards: View {
         case .stacked: endsPile ? (isLast ? 0 : 20) : -50
         }
     }
+}
 
-    @ViewBuilder
-    private func card(_ key: CardKey, mode: CardMode, endsPile: Bool) -> some View {
-        switch key {
-        case .notes:
-            if mode == .stacked {
-                StackedCard(label: NotesCard.question, answered: model.isAnswered(key), endsPile: endsPile) { open(key) }
-                    .accessibilityIdentifier("stacked-notes")
+/// One card, the same view whether it's tucked in a pile or open, so opening
+/// it is a single smooth change of shape: the surface grows while its
+/// contents fade from the one-line label to the question and writing area.
+private struct DayCard: View {
+    @Bindable var model: DayModel
+    let key: CardKey
+    let mode: CardMode
+    let endsPile: Bool
+    var focus: FocusState<DayFocus?>.Binding
+    let open: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    private var stacked: Bool { mode == .stacked }
+    private var prompt: EntryPrompt? {
+        guard case .prompt(let id) = key else { return nil }
+        return model.prompts.first { $0.id == id }
+    }
+    private var radius: CGFloat { stacked ? 22 : 26 }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if stacked {
+                StackedRow(label: label, answered: model.isAnswered(key))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 18)
+                    .padding(.bottom, endsPile ? 18 : 0)
+                    .transition(.opacity.animation(.easeOut(duration: 0.15)))
+                    .accessibilityIdentifier("stacked-\(key)")
+                    .accessibilityAction { open() }
             } else {
-                NotesCard(model: model, mode: mode, focus: focus)
-            }
-        case .prompt(let id):
-            if let prompt = model.prompts.first(where: { $0.id == id }) {
-                if mode == .stacked {
-                    StackedCard(label: PromptCard.stackedLabel(prompt, body: model.body(id)), answered: model.isAnswered(key), endsPile: endsPile) { open(key) }
-                        .accessibilityIdentifier("stacked-\(key)")
-                } else {
-                    PromptCard(model: model, prompt: prompt, mode: mode, focus: focus)
+                Group {
+                    if let prompt {
+                        PromptCardContent(model: model, prompt: prompt, mode: mode, focus: focus)
+                    } else {
+                        NotesCardContent(model: model, mode: mode, focus: focus)
+                    }
                 }
+                .padding(.horizontal, 22)
+                .padding(.top, mode == .open ? 24 : 22)
+                .padding(.bottom, mode == .open ? 24 : 20)
+                .transition(.opacity.animation(.easeIn(duration: 0.22).delay(0.08)))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: stacked && !endsPile ? 112 : nil, alignment: .top)
+        .background(Color.surface, in: .rect(cornerRadius: radius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(Color.line.opacity(stacked ? 0.7 : 0), lineWidth: 1)
+        }
+        .clipShape(.rect(cornerRadius: radius, style: .continuous))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.25 : (stacked ? 0.05 : 0.06)),
+                radius: stacked ? 9 : 16, y: stacked ? -6 : 10)
+        .contentShape(.rect(cornerRadius: radius))
+        .onTapGesture { if stacked { open() } }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(stacked ? "" : cardIdentifier)
+    }
+
+    private var cardIdentifier: String {
+        switch key {
+        case .prompt(let id): "prompt-card-\(id)"
+        case .notes: "notes-card"
+        }
+    }
+
+    private var label: String {
+        if let prompt { return PromptCardContent.stackedLabel(prompt, body: model.body(prompt.id)) }
+        return NotesCardContent.question
     }
 }
 
-enum CardMode { case open, stacked, all }
-
-/// A card tucked into a pile: its first line, and a dot that fills once
-/// it's answered.
-struct StackedCard: View {
+/// A tucked card's one line, and a dot that fills once it's answered.
+private struct StackedRow: View {
     let label: String
     let answered: Bool
-    let endsPile: Bool
-    let action: () -> Void
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Circle()
-                    .strokeBorder(answered ? Color.clear : Color.faint, lineWidth: 1.5)
-                    .background(Circle().fill(answered ? Color.sage : Color.clear))
-                    .frame(width: 9, height: 9)
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-                Text(label)
-                    .font(.serif(17))
-                    .foregroundStyle(Color.soft)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
-            .padding(.bottom, endsPile ? 18 : 0)
-            .frame(height: endsPile ? nil : 112, alignment: .top)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surface, in: .rect(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.line.opacity(0.7), lineWidth: 1))
-            .shadow(color: .black.opacity(scheme == .dark ? 0.22 : 0.05), radius: 9, y: -6)
-            .contentShape(.rect(cornerRadius: 22))
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Circle()
+                .strokeBorder(answered ? Color.clear : Color.faint, lineWidth: 1.5)
+                .background(Circle().fill(answered ? Color.sage : Color.clear))
+                .frame(width: 9, height: 9)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+            Text(label)
+                .font(.serif(17))
+                .foregroundStyle(Color.soft)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(PressStyle())
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(answered ? "Answered" : "Not answered yet")
         .accessibilityHint("Opens this question")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
-/// A slight sink under the finger.
-struct PressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-struct PromptCard: View {
+struct PromptCardContent: View {
     @Bindable var model: DayModel
     let prompt: EntryPrompt
     let mode: CardMode
@@ -296,14 +339,7 @@ struct PromptCard: View {
                     .padding(.top, 16)
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.top, mode == .open ? 24 : 22)
-        .padding(.bottom, mode == .open ? 24 : 20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface()
-        .transition(.opacity.combined(with: .offset(y: 10)))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("prompt-card-\(prompt.id)")
         .confirmationDialog("Remove this question and what you wrote?", isPresented: $confirmingRemove, titleVisibility: .visible) {
             Button(removeLabel, role: .destructive) { Task { await model.remove(prompt) } }
         }
@@ -392,7 +428,7 @@ struct PromptCard: View {
     private var removeLabel: String { model.isToday ? "Remove from today's page" : "Remove from this page" }
 }
 
-struct NotesCard: View {
+struct NotesCardContent: View {
     static let question = "Anything else on your mind?"
 
     @Bindable var model: DayModel
@@ -414,14 +450,7 @@ struct NotesCard: View {
                 .accessibilityLabel("General thoughts")
                 .accessibilityIdentifier("notes")
         }
-        .padding(.horizontal, 22)
-        .padding(.top, mode == .open ? 24 : 22)
-        .padding(.bottom, mode == .open ? 24 : 20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface()
-        .transition(.opacity.combined(with: .offset(y: 10)))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("notes-card")
     }
 }
 

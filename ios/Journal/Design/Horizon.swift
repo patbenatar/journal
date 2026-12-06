@@ -103,19 +103,22 @@ enum Sky {
 }
 
 /// Draws the sky. Sits behind a screen's content at the top, edge to edge;
-/// `scrollOffset` lets it sink and fade a little as the page scrolls.
+/// with a `scroll` tracker it sinks and fades a little as the page scrolls
+/// (only this view reads the offset, so scrolling redraws nothing else).
 struct HorizonView: View {
-    /// How far below the top of the content a page's title sits, so it
-    /// rests in the sky just above the waterline, with the cards on the water.
-    static let titleInset: CGFloat = 92
+    /// How far below the top of the content a page's title sits: just under
+    /// the toolbar, resting in the sky right above the waterline.
+    static let titleInset: CGFloat = 16
 
-    var height: CGFloat = 430
-    var scrollOffset: CGFloat = 0
+    var height: CGFloat = 320
+    var scroll: ScrollTracker?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
+        let scrollOffset = scroll?.offset ?? 0
+        // The sky drifts slowly; 20 frames a second is plenty and spares the battery.
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: reduceMotion)) { timeline in
             let hour = Sky.hour(at: timeline.date)
             // Slow time for drifting: a still frame with Reduce Motion.
             let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
@@ -232,11 +235,6 @@ private struct HorizonCanvas: View {
         let pathStrength = isMoon ? night * 0.5 : light
         let tint: Color = isMoon ? Color(red: 0.85, green: 0.9, blue: 1) : (dark ? sky.glow.mix(RGB(r: 1, g: 0.9, b: 0.75), 0.6).color : .white)
 
-        // The waterline itself: a hair of light.
-        context.fill(Path(CGRect(x: 0, y: waterY - 0.5, width: size.width, height: 1)),
-                     with: .linearGradient(Gradient(colors: [tint.opacity(0), tint.opacity(dark ? 0.18 : 0.5), tint.opacity(0)]),
-                                           startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: size.width, y: 0)))
-
         for i in 0..<11 {
             let f = Double(i)
             let y = waterY + 7 + CGFloat(f * f) * 1.45 + CGFloat(f) * 5
@@ -253,14 +251,6 @@ private struct HorizonCanvas: View {
                              with: .linearGradient(Gradient(colors: [tint.opacity(0), tint.opacity(alpha), tint.opacity(0)]),
                                                    startPoint: CGPoint(x: x, y: y), endPoint: CGPoint(x: x + w, y: y)))
             }
-
-            // Across the rest of the water: long, faint ripples.
-            let span = size.width * (0.28 + 0.05 * f)
-            let x = (size.width - span) * (0.5 + 0.42 * sin(f * 2.1 + 0.7)) + drift
-            let alpha = (dark ? 0.07 : 0.22) * shimmer * (1 - f / 12)
-            context.fill(Path(roundedRect: CGRect(x: x, y: y, width: span, height: 1), cornerRadius: 0.5),
-                         with: .linearGradient(Gradient(colors: [tint.opacity(0), tint.opacity(alpha), tint.opacity(0)]),
-                                               startPoint: CGPoint(x: x, y: y), endPoint: CGPoint(x: x + span, y: y)))
         }
     }
 }
