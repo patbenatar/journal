@@ -376,7 +376,7 @@ struct PromptCardContent: View {
         }
     }
 
-    private var questionSize: CGFloat { mode == .open ? 23 : 20 }
+    private var questionSize: CGFloat { 23 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -501,7 +501,7 @@ struct NotesCardContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(Self.question)
-                .font(.serif(mode == .open ? 23 : 20))
+                .font(.serif(23))
                 .foregroundStyle(Color.soft)
                 .accessibilityAddTraits(.isHeader)
             TextField("Write freely…", text: Binding(get: { model.notes }, set: { model.setNotes($0) }), axis: .vertical)
