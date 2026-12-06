@@ -4,6 +4,7 @@ class User < ApplicationRecord
   has_many :prompt_templates, -> { order(:position, :id) }, dependent: :delete_all, inverse_of: :user
   has_many :entries, dependent: :destroy
   has_many :oauth_tokens, dependent: :delete_all
+  has_many :api_tokens, dependent: :delete_all
   has_many :oauth_authorization_codes, dependent: :delete_all
 
   FRESH_QUESTION_SOURCES = %w[app chatgpt].freeze

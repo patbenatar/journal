@@ -6,6 +6,8 @@ name: Deploy
 on:
   push:
     branches: [ main ]
+    # The iOS app ships through TestFlight (testflight.yml), not this image.
+    paths-ignore: [ "ios/**", ".github/workflows/ios.yml", ".github/workflows/testflight.yml" ]
   workflow_dispatch:
 
 concurrency:

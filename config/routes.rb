@@ -6,6 +6,8 @@ Rails.application.routes.draw do
   # JSON API for the React app.
   namespace :api, defaults: { format: :json } do
     resource :me, only: [ :show, :update ], controller: "me"
+    # The native app's sign in / sign out (bearer tokens).
+    resource :session, only: [ :create, :destroy ]
 
     date = { date: /\d{4}-\d{2}-\d{2}/ }
     get   "entries",            to: "entries#index"
@@ -24,6 +26,8 @@ Rails.application.routes.draw do
       post :reorder, on: :collection
     end
   end
+
+  get ".well-known/apple-app-site-association", to: "apple_app_site_association#show", defaults: { format: :json }
 
   # The ChatGPT connector: an MCP server guarded by OAuth 2.1 (PKCE, CIMD).
   post "mcp", to: "mcp#create"

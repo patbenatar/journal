@@ -29,7 +29,8 @@ module Api
         connections: current_user.oauth_tokens.active.includes(:oauth_client).order(:created_at).map do |t|
           { id: t.id, name: t.oauth_client.name, connected_at: t.created_at, last_used_at: t.last_used_at }
         end,
-        csrf_token: form_authenticity_token
+        # Only the web app needs one; the native app sends a bearer token.
+        csrf_token: bearer_token ? nil : form_authenticity_token
       }
     end
   end

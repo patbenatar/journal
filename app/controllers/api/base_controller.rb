@@ -1,7 +1,11 @@
 module Api
-  # JSON API for the React app (and, later, the native iOS app). Session-cookie
-  # auth via Devise; every record is reached through current_user.
+  # JSON API for the React app (session cookie + CSRF) and the native iOS app
+  # (`Authorization: Bearer <ApiToken>`, no cookie, no CSRF). Every record is
+  # reached through current_user.
   class BaseController < ApplicationController
+    prepend_before_action :authenticate_api_token, if: :bearer_token
+    skip_forgery_protection if: :bearer_token
+
     rescue_from ActiveRecord::RecordNotFound do
       render json: { error: "not_found" }, status: :not_found
     end
@@ -18,6 +22,27 @@ module Api
     end
 
     private
+
+    def bearer_token
+      return @bearer_token if defined?(@bearer_token)
+
+      @bearer_token = request.authorization.to_s[/\ABearer (.+)\z/, 1]
+    end
+
+    def current_api_token
+      @current_api_token
+    end
+
+    # Signs the token's user in for this request only (nothing is stored in
+    # the session).
+    def authenticate_api_token
+      token = ApiToken.authenticate(bearer_token)
+      return render(json: { error: "unauthenticated" }, status: :unauthorized) unless token
+
+      token.touch_used!
+      @current_api_token = token
+      sign_in(:user, token.user, store: false)
+    end
 
     def parse_date(value)
       Date.iso8601(value.to_s)
