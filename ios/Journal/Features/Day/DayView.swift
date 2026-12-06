@@ -33,8 +33,13 @@ struct DayView: View {
     /// The card scrolled to the top (written only to move the page).
     @State private var position: CardKey?
 
-    init(date: DayDate, today: DayDate, client: APIClient, center: SaveCenter) {
+    /// Today's page carries the app menu (Past days, Settings) as the last
+    /// toolbar icon; past pages don't.
+    private let menu: AppMenu?
+
+    init(date: DayDate, today: DayDate, client: APIClient, center: SaveCenter, menu: AppMenu? = nil) {
         _model = State(initialValue: DayModel(date: date, today: today, client: client, center: center))
+        self.menu = menu
     }
 
     var body: some View {
@@ -98,7 +103,11 @@ struct DayView: View {
                     Motion.animate(reduceMotion, Motion.open) { model.showAll.toggle() }
                 }
                 .accessibilityIdentifier("toggle-view")
+
+                if let menu { menu }
             }
+        } else if let menu {
+            ToolbarItem(placement: .topBarTrailing) { menu }
         }
     }
 

@@ -15,13 +15,9 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            DayView(date: session.today, today: session.today, client: session.client, center: saves)
+            DayView(date: session.today, today: session.today, client: session.client, center: saves,
+                    menu: AppMenu(onPast: { path.append(.past) }, onSettings: { showingSettings = true }))
                 .id(session.today)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        AppMenu(onPast: { path.append(.past) }, onSettings: { showingSettings = true })
-                    }
-                }
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .past:
