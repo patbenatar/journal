@@ -31,7 +31,8 @@ struct HomeView: View {
                     }
                 }
         }
-        .sheet(isPresented: $showingSettings) { SettingsView() }
+        .savedPill()
+        .sheet(isPresented: $showingSettings) { SettingsView().savedPill() }
         .task { openUITestRoute() }
     }
 
@@ -62,38 +63,53 @@ struct AppMenu: View {
     }
 }
 
-/// The middle of the navigation bar: "Saved" for a moment after writing is
-/// saved, "Not saved" until a retry succeeds, and otherwise `title` (when
-/// there is one to show). It stays in view above the keyboard.
-struct SaveStatusTitle: View {
-    var title: String?
+/// A small "Saved" pill that floats in the bottom right for a moment after
+/// writing is saved, then fades; "Not saved" stays until a retry succeeds.
+/// It sits just above the keyboard while typing.
+struct SavedPill: View {
     @Environment(SaveCenter.self) private var saves
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showSaved = false
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottomTrailing) {
             if saves.status == .failed {
-                Label("Not saved. Trying again…", systemImage: "exclamationmark.circle")
-                    .foregroundStyle(Color.rose)
+                pill("Not saved", systemImage: "exclamationmark.circle", color: .rose)
                     .accessibilityIdentifier("save-failed")
             } else if showSaved {
-                Label("Saved", systemImage: "checkmark")
-                    .foregroundStyle(Color.sage)
+                pill("Saved", systemImage: "checkmark", color: .sage)
                     .accessibilityIdentifier("save-saved")
-            } else if let title {
-                Text(title).font(.serif(17)).foregroundStyle(Color.ink)
             }
         }
-        .font(.system(size: 14))
-        .transition(.opacity)
-        .animation(.easeInOut(duration: 0.35), value: showSaved)
-        .animation(.easeInOut(duration: 0.35), value: saves.status)
-        .animation(.easeInOut(duration: 0.35), value: title)
+        .animation(.easeOut(duration: 0.25), value: showSaved)
+        .animation(.easeOut(duration: 0.25), value: saves.status)
         .task(id: saves.savedTick) {
             guard saves.savedTick > 0 else { return }
             showSaved = true
-            try? await Task.sleep(for: .seconds(1))
-            showSaved = false
+            try? await Task.sleep(for: .seconds(1.2))
+            withAnimation(.easeInOut(duration: 0.6)) { showSaved = false }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func pill(_ text: String, systemImage: String, color: Color) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(color)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .glassEffect(.regular, in: .capsule)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
+    }
+}
+
+extension View {
+    /// Floats the save pill in the bottom-right corner of this screen.
+    func savedPill() -> some View {
+        overlay(alignment: .bottomTrailing) {
+            SavedPill()
+                .padding(.trailing, 16)
+                .padding(.bottom, 12)
         }
     }
 }

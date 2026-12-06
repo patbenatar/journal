@@ -26,8 +26,13 @@ final class DayTests: JournalUITestCase {
         snap("day-card-opened")
 
         response.typeText("I hope they'd just sit with me.")
-        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5), "writing saves by itself")
+        let saved = el(app, "save-saved")
+        XCTAssertTrue(saved.waitForExistence(timeout: 5), "writing saves by itself")
         snap("day-saved")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertLessThanOrEqual(saved.frame.maxY, keyboard.frame.minY, "the Saved pill floats above the keyboard")
+        XCTAssertGreaterThan(saved.frame.midX, app.windows.firstMatch.frame.midX, "on the right")
+        XCTAssertTrue(saved.waitForNonExistence(timeout: 4), "then fades away")
     }
 
     func testShowAllAndBack() {
