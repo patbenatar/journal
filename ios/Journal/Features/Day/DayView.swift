@@ -287,7 +287,7 @@ private struct DayCards: View {
 
     private func bottomSpacing(mode: CardMode, endsPile: Bool, isLast: Bool) -> CGFloat {
         if model.showAll { return 0 }
-        switch mode {
+        return switch mode {
         case .all: 0
         case .open: isLast ? 0 : 20
         case .stacked: endsPile ? (isLast ? 0 : 20) : -Self.tuck
