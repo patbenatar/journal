@@ -217,8 +217,16 @@ private struct HorizonCanvas: View {
             : (Color(red: 1, green: 0.96, blue: 0.86), Color(red: 1, green: 0.82, blue: 0.6), dark ? 0.6 : 1)
         guard glowAlpha > 0.02 else { return }
 
+        // The sun sinks into the water softly: its light fades out across the
+        // waterline instead of stopping at a hard edge.
         var sky = context
-        sky.clip(to: Path(CGRect(x: 0, y: 0, width: size.width, height: waterY)))
+        sky.clipToLayer { mask in
+            mask.fill(Path(CGRect(origin: .zero, size: size)),
+                      with: .linearGradient(Gradient(stops: [.init(color: .black, location: 0),
+                                                             .init(color: .black, location: max(0, (waterY - 28) / size.height)),
+                                                             .init(color: .clear, location: min(1, (waterY + 36) / size.height))]),
+                                            startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+        }
         let haloRadius = (isMoon ? 90.0 : 170.0) * breathe
         sky.fill(Path(ellipseIn: CGRect(x: x - haloRadius, y: y - haloRadius, width: haloRadius * 2, height: haloRadius * 2)),
                  with: .radialGradient(Gradient(colors: [halo.opacity(glowAlpha * 0.6), halo.opacity(glowAlpha * 0.18), halo.opacity(0)]),
