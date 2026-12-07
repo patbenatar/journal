@@ -202,7 +202,7 @@ struct DayView: View {
         Task {
             // A focus request made before the field exists is dropped, so
             // keep asking until the cursor is really there.
-            for _ in 0..<10 {
+            for _ in 0..<25 {
                 focus = field
                 if focus == field { break }
                 try? await Task.sleep(for: .milliseconds(40))
