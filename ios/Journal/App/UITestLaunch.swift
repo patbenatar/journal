@@ -9,7 +9,6 @@ import Foundation
 ///   -ui-hour 6.5             the horizon's time of day (0–24, fractional)
 ///   -ui-latency 1200         fixture responses take this long (default 120ms)
 ///   -ui-dark                 dark appearance
-///   -ui-saved-seconds 5      how long the Saved pill stays (default 4 in UI tests)
 enum UITestLaunch {
     static func value(after flag: String) -> String? {
         let args = ProcessInfo.processInfo.arguments
@@ -21,10 +20,4 @@ enum UITestLaunch {
     static var route: String? { value(after: "-ui-route") }
     static var hour: Double? { value(after: "-ui-hour").flatMap(Double.init) }
     static var latencyMilliseconds: Int? { value(after: "-ui-latency").flatMap(Int.init) }
-    /// Slow CI simulators can miss a pill that's gone in a second, so UI tests
-    /// hold it for 4 unless told otherwise.
-    static var savedSeconds: Double? {
-        guard AppEnvironment.isUITesting else { return nil }
-        return value(after: "-ui-saved-seconds").flatMap(Double.init) ?? 4
-    }
 }

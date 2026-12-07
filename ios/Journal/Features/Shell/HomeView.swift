@@ -59,48 +59,37 @@ struct AppMenu: View {
     }
 }
 
-/// A small "Saved" pill that floats in the bottom right for a moment after
-/// writing is saved, then fades; "Not saved" stays until a retry succeeds.
-/// It sits just above the keyboard while typing.
+/// Saving is silent. Only when it keeps failing (several attempts in a row,
+/// see FieldSaver) does a "Not saved" pill appear in the bottom right, above
+/// the keyboard, and it stays until a retry gets through.
 struct SavedPill: View {
     @Environment(SaveCenter.self) private var saves
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showSaved = false
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             if saves.status == .failed {
-                pill("Not saved", systemImage: "exclamationmark.circle", color: .rose)
+                Label("Not saved. Check your connection.", systemImage: "exclamationmark.circle")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color.rose)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .glassEffect(.regular, in: .capsule)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
                     .accessibilityIdentifier("save-failed")
-            } else if showSaved {
-                pill("Saved", systemImage: "checkmark", color: .sage)
-                    .accessibilityIdentifier("save-saved")
+            }
+            // UI tests can't see a save otherwise.
+            if AppEnvironment.isUITesting && saves.savedTick > 0 {
+                Text("Saved").font(.system(size: 2)).opacity(0.02).accessibilityIdentifier("save-saved")
             }
         }
-        .animation(.easeOut(duration: 0.25), value: showSaved)
-        .animation(.easeOut(duration: 0.25), value: saves.status)
-        .task(id: saves.savedTick) {
-            guard saves.savedTick > 0 else { return }
-            showSaved = true
-            try? await Task.sleep(for: .seconds(UITestLaunch.savedSeconds ?? 1.2))
-            withAnimation(.easeInOut(duration: 0.6)) { showSaved = false }
-        }
+        .animation(.easeOut(duration: 0.25), value: saves.status == .failed)
         .allowsHitTesting(false)
-    }
-
-    private func pill(_ text: String, systemImage: String, color: Color) -> some View {
-        Label(text, systemImage: systemImage)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(color)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .glassEffect(.regular, in: .capsule)
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
     }
 }
 
 extension View {
-    /// Floats the save pill in the bottom-right corner of this screen.
+    /// Floats the "Not saved" pill in the bottom-right corner of this screen.
     func savedPill() -> some View {
         overlay(alignment: .bottomTrailing) {
             SavedPill()

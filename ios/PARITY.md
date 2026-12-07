@@ -19,6 +19,7 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Tapping an open card's question folds it back
 - [x][x] Show all questions (remembered per device)
 - [x][x] Autosave every field (debounce, one in flight, retry, flush on background)
+  - iOS: no "Saved" indicator; "Not saved" shows only after three failed attempts in a row. The web still shows "Saved".
 - [x][x] Add your own question; edit its text
 - [x][x] Remove a question (confirm when answered)
 - [x][x] Ask for a different fresh question; try again after a failure

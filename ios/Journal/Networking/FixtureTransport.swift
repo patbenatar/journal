@@ -72,6 +72,11 @@ actor FixtureStore {
         let route = parts.dropFirst().map { DayDate($0) != nil ? ":date" : (Int($0) != nil ? ":id" : $0) }.joined(separator: "/")
         let todayIso = me["today"] as! String
 
+        // Every save fails, as if the server were down.
+        if scenario == "saves-fail", request.method == "PATCH" {
+            return json(["error": "unavailable", "message": "The server isn't answering."], status: 503)
+        }
+
         switch (request.method, route) {
         case ("POST", "session"):
             if (body["password"] as? String) == "wrong" {

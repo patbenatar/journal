@@ -31,8 +31,9 @@ The web app's "still water" design, made native:
   with no inner scrollbar, "show all" remembered per device.
 - Past days and Settings sit behind one "…" menu in the toolbar's glass
   bubble, beside + and show-all (Past days pushes; Settings is a sheet).
-- Autosave shows a small "Saved" pill in the bottom right, above the
-  keyboard, for about a second; "Not saved" stays until a retry succeeds.
+- Autosave is silent. Only when saving keeps failing (three attempts in a
+  row) does a "Not saved" pill appear in the bottom right, above the
+  keyboard; it stays until a retry gets through.
 - **The horizon** (`Design/Horizon.swift`) follows the real time of day: a sky
   over still water whose colours drift slowly, a sun (or moon) on its arc
   laying a broken path of light on the water, and stars at night. It holds

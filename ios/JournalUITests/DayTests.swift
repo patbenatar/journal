@@ -26,14 +26,26 @@ final class DayTests: JournalUITestCase {
         snap("day-card-opened")
 
         response.typeText("I hope they'd just sit with me.")
-        let saved = el(app, "save-saved")
-        XCTAssertTrue(saved.waitForExistence(timeout: 5), "writing saves by itself")
-        let pill = saved.frame
+        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5), "writing saves by itself")
+        XCTAssertFalse(el(app, "save-failed").exists, "and quietly")
+    }
+
+    func testOnlyASaveThatKeepsFailingIsShown() {
+        let app = waitForToday(launch(["-ui-scenario", "saves-fail"]))
+        app.buttons["stacked-prompt-3"].tap()
+        let response = el(app, "response-3")
+        XCTAssertTrue(response.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        dismissKeyboardTip(app)
+        response.typeText("Still here.")
+        let failed = el(app, "save-failed")
+        XCTAssertFalse(failed.waitForExistence(timeout: 2), "a first failure is retried quietly")
+        XCTAssertTrue(failed.waitForExistence(timeout: 20), "saving that keeps failing says so")
+        let pill = failed.frame
         let keyboard = app.keyboards.firstMatch.frame
-        snap("day-saved")
-        XCTAssertLessThanOrEqual(pill.maxY, keyboard.minY, "the Saved pill floats above the keyboard")
+        snap("day-not-saved")
+        XCTAssertLessThanOrEqual(pill.maxY, keyboard.minY, "the pill floats above the keyboard")
         XCTAssertGreaterThan(pill.midX, app.windows.firstMatch.frame.midX, "on the right")
-        XCTAssertTrue(saved.waitForNonExistence(timeout: 8), "then fades away")
     }
 
     func testOpeningACardBelowALongAnswerGlidesItToTheTop() {

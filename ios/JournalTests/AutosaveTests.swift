@@ -38,15 +38,30 @@ import Testing
         #expect(server.received == ["first", "first and more"])
     }
 
-    @Test func failuresAreRetriedAndShown() async throws {
+    @Test func aFailureThatARetryFixesIsNeverShown() async throws {
         let server = Server()
-        server.failuresLeft = 1
+        server.failuresLeft = 2
         let center = SaveCenter()
         let saver = FieldSaver(key: "f", value: "", center: center, delay: .milliseconds(10)) { try await server.save($0) }
         saver.update("kept")
         try await Task.sleep(for: .milliseconds(100))
+        #expect(center.status == .saving)
+        try await Task.sleep(for: .seconds(2.5))  // first retry after 2s, fails again
+        #expect(center.status == .saving)
+        try await Task.sleep(for: .seconds(4))  // second retry after 4s more
+        #expect(server.received == ["kept"])
+        #expect(center.status == .saved)
+    }
+
+    @Test func persistentFailuresAreShownUntilASaveWorks() async throws {
+        let server = Server()
+        server.failuresLeft = 3
+        let center = SaveCenter()
+        let saver = FieldSaver(key: "f", value: "", center: center, delay: .milliseconds(10)) { try await server.save($0) }
+        saver.update("kept")
+        try await Task.sleep(for: .seconds(7))  // tries at 0s, 2s and 6s
         #expect(center.status == .failed)
-        try await Task.sleep(for: .seconds(2.5))  // first retry after 2s
+        try await Task.sleep(for: .seconds(8))  // the next retry, at 14s, works
         #expect(server.received == ["kept"])
         #expect(center.status == .saved)
     }

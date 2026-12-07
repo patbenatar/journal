@@ -7,8 +7,9 @@ import UIKit
 ///
 /// * saves `delay` after the last change, never more than one request in
 ///   flight — edits made meanwhile are sent right after;
-/// * retries failures with backoff (the indicator says "Not saved" until it
-///   succeeds);
+/// * retries failures with backoff, quietly: nothing is shown unless saving
+///   keeps failing (three attempts in a row), and then "Not saved" stays
+///   until a retry succeeds;
 /// * flushes at once when the app goes to the background, inside a
 ///   background task so iOS lets the request finish.
 @MainActor
@@ -17,7 +18,7 @@ final class SaveCenter {
     enum Status: Equatable { case idle, saving, saved, failed }
 
     private var states: [String: FieldState] = [:]
-    /// Bumped on every successful save, so the indicator can show "Saved".
+    /// Bumped on every successful save (UI tests read it; nothing shows it).
     private(set) var savedTick = 0
     @ObservationIgnored private var savers: [String: WeakSaver] = [:]
 
@@ -75,6 +76,9 @@ final class FieldSaver {
     private var timer: Task<Void, Never>?
     private var backoff: Duration = .seconds(2)
     private static let maxBackoff: Duration = .seconds(30)
+    /// Failed attempts in a row. A blip that a retry fixes is never shown.
+    private var failures = 0
+    static let failuresBeforeShowing = 3
 
     init(key: String, value: String, center: SaveCenter?, delay: Duration = .milliseconds(600),
          save: @escaping @MainActor (String) async throws -> Void) {
@@ -125,6 +129,7 @@ final class FieldSaver {
             try await save(sending)
             saved = sending
             backoff = .seconds(2)
+            failures = 0
             inFlight = false
             if isDirty {
                 await run()
@@ -133,7 +138,8 @@ final class FieldSaver {
             }
         } catch {
             inFlight = false
-            center?.set(key, .failed)
+            failures += 1
+            center?.set(key, failures >= Self.failuresBeforeShowing ? .failed : .saving)
             schedule(after: backoff)
             backoff = min(backoff * 2, Self.maxBackoff)
         }
