@@ -76,6 +76,7 @@ struct SavedPill: View {
                     .padding(.vertical, 7)
                     .glassEffect(.regular, in: .capsule)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
+                    .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("save-failed")
             }
             // UI tests can't see a save otherwise.
