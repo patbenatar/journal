@@ -87,6 +87,8 @@ bridge as phase 2 behind a quick feasibility test.
     user's writing) and `submit_todays_questions` (fills open slots in order via
     `Prompts::Submit`, `source: "chatgpt"`; answered slots are never touched, so
     re-runs replace rather than pile up).
+  - Reading (Dec 7): `list_journal_pages`, `read_journal_pages` (≤31 days) and
+    `search_journal` let ChatGPT read and search what the user wrote.
   - Per-user setting `fresh_question_source` (`app` | `chatgpt`). In ChatGPT
     mode today's fresh slots wait (`pending`, `source: "chatgpt"`) until
     `User::CHATGPT_DEADLINE_HOUR` (10am local); then `Prompts::Fallback` (hourly

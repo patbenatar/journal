@@ -83,7 +83,7 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
     with_public_dns { get "/oauth/authorize", params: authorize_params }
     assert_response :success
     assert_includes response.body, "Connect ChatGPT"
-    assert_includes response.body, "It won't see anything you've written."
+    assert_includes response.body, "read and search what you've written"
   end
 
   test "a redirect_uri the client didn't list is refused without redirecting" do
@@ -148,7 +148,7 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
     token = connect!["access_token"]
     assert_equal "journal", rpc(token, "initialize", protocolVersion: "2025-06-18").dig("result", "serverInfo", "name")
     tools = rpc(token, "tools/list").dig("result", "tools")
-    assert_equal %w[get_todays_questions submit_todays_questions], tools.map { |t| t["name"] }
+    assert_equal %w[get_todays_questions submit_todays_questions list_journal_pages read_journal_pages search_journal], tools.map { |t| t["name"] }
     assert tools.first.dig("annotations", "readOnlyHint")
 
     data = rpc(token, "tools/call", name: "get_todays_questions", arguments: {}).dig("result", "structuredContent")
@@ -192,5 +192,70 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
     other_conn = OauthToken.issue!(user: other, oauth_client: OauthClient.sole, scope: "journal").first
     delete "/api/connections/#{other_conn.id}", as: :json
     assert_response :not_found
+  end
+
+  def call(token, name, arguments = {})
+    rpc(token, "tools/call", name: name, arguments: arguments)["result"]
+  end
+
+  # Two days of writing, a page with nothing written, and today.
+  def write_some_pages(user = @user)
+    today = user.today
+    old = Entries::Open.call(user: user, date: today - 3)
+    old.entry_prompts.first.update!(response: "Grateful for the long walk by the river with Sam.")
+    old.update!(notes: "Slept badly again.")
+    Entries::Open.call(user: user, date: today - 2) # opened, never written
+    yesterday = Entries::Open.call(user: user, date: today - 1)
+    yesterday.entry_prompts.second.update!(response: "Tight shoulders, a bit anxious about the review.")
+    [ old, yesterday ]
+  end
+
+  test "ChatGPT lists, reads and searches the user's pages" do
+    old, yesterday = write_some_pages
+    token = connect!["access_token"]
+
+    list = call(token, "list_journal_pages")["structuredContent"]
+    assert_equal [ yesterday.date, old.date ].map(&:iso8601), list["pages"].map { |p| p["date"] }
+    assert_equal 1, list["pages"].first["answered"]
+
+    assert_equal 1, call(token, "list_journal_pages", { "limit" => 1 })["structuredContent"]["pages"].size
+
+    pages = call(token, "read_journal_pages", { "from" => old.date.iso8601, "to" => @user.today.iso8601 })["structuredContent"]["pages"]
+    assert_equal [ old.date.iso8601, yesterday.date.iso8601 ], pages.map { |p| p["date"] }
+    assert_equal [ { "question" => User::DEFAULT_FIXED_PROMPTS.first, "answer" => "Grateful for the long walk by the river with Sam." } ], pages.first["answers"]
+    assert_equal "Slept badly again.", pages.first["notes"]
+    assert_nil pages.second["notes"]
+
+    empty = call(token, "read_journal_pages", { "from" => (@user.today - 2).iso8601 })["structuredContent"]
+    assert_empty empty["pages"]
+    assert_includes empty["note"], "didn't write"
+
+    matches = call(token, "search_journal", { "query" => "RIVER" })["structuredContent"]["matches"]
+    assert_equal 1, matches.size
+    assert_equal User::DEFAULT_FIXED_PROMPTS.first, matches.first["question"]
+    assert_includes matches.first["passage"], "river with Sam"
+
+    notes = call(token, "search_journal", { "query" => "slept" })["structuredContent"]["matches"].sole
+    assert notes["in_notes"]
+    assert_empty call(token, "search_journal", { "query" => "100%" })["structuredContent"]["matches"]
+  end
+
+  test "reading checks its arguments" do
+    token = connect!["access_token"]
+    assert call(token, "read_journal_pages", { "from" => "yesterday" })["isError"]
+    assert call(token, "read_journal_pages", { "from" => "2026-01-01", "to" => "2026-03-01" })["isError"]
+    assert call(token, "read_journal_pages", { "from" => "2026-03-01", "to" => "2026-01-01" })["isError"]
+    assert call(token, "search_journal", { "query" => "a" })["isError"]
+    assert call(token, "list_journal_pages", { "limit" => 0 })["isError"]
+  end
+
+  test "reading only ever reaches the token's own user's pages" do
+    other = create_user
+    write_some_pages(other)
+    token = connect!["access_token"]
+
+    assert_empty call(token, "list_journal_pages")["structuredContent"]["pages"]
+    assert_empty call(token, "search_journal", { "query" => "river" })["structuredContent"]["matches"]
+    assert_empty call(token, "read_journal_pages", { "from" => (@user.today - 5).iso8601, "to" => @user.today.iso8601 })["structuredContent"]["pages"]
   end
 end

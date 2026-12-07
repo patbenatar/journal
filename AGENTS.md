@@ -119,7 +119,9 @@ keep the `js` service running or `npm run build`).
 - **The ChatGPT connector** is an MCP server at `/mcp` behind the app's own
   OAuth 2.1 server (`app/controllers/oauth`, `app/services/oauth`,
   `app/services/mcp/server.rb`). MCP tools call the same services as the UI
-  (`Entries::Open`, `Prompts::Submit`) and must never expose the user's writing.
+  (`Entries::Open`, `Prompts::Submit`). Only the reading tools
+  (`list_journal_pages`, `read_journal_pages`, `search_journal`) return the
+  user's writing, and only their own.
   Tests: `test/integration/oauth_mcp_test.rb`.
 - **The native iOS app (`ios/`) uses the same JSON API** with a per-device
   bearer token (`POST /api/session` → `ApiToken`, only a digest stored;

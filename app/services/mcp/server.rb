@@ -1,14 +1,21 @@
 module Mcp
   # The Journal MCP server (JSON-RPC over streamable HTTP, JSON responses), for
   # the user's ChatGPT. It writes their fresh questions using what ChatGPT
-  # remembers about them; it never exposes what they've written.
+  # remembers about them, and reads what they've written when they ask it to.
   #
   #   get_todays_questions    (read)  today's open fresh-question slots, with
   #                                   their instructions, and recent questions
   #   submit_todays_questions (write) fills those slots (Prompts::Submit)
+  #   list_journal_pages      (read)  days with writing, newest first
+  #   read_journal_pages      (read)  the questions and answers of a range of days
+  #   search_journal          (read)  finds words in answers and notes
   class Server
     PROTOCOL_VERSIONS = %w[2025-11-25 2025-06-18 2025-03-26].freeze
     RECENT_DAYS = 30
+    MAX_READ_DAYS = 31
+
+    DATE = { type: "string", format: "date", description: "A date as YYYY-MM-DD." }.freeze
+    READ_ONLY = { readOnlyHint: true, openWorldHint: false }.freeze
 
     TOOLS = [
       {
@@ -35,6 +42,51 @@ module Mcp
           additionalProperties: false
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+      },
+      {
+        name: "list_journal_pages",
+        title: "List journal pages",
+        description: "Lists the days the user wrote in their private journal, newest first, with how many questions they answered, how much they wrote and the opening of their writing. Use it to find which days to read.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            from: DATE.merge(description: "The earliest day to include (YYYY-MM-DD). Defaults to 30 days before `to`."),
+            to: DATE.merge(description: "The latest day to include (YYYY-MM-DD). Defaults to today."),
+            limit: { type: "integer", minimum: 1, maximum: 100, description: "At most this many days (default 30)." }
+          },
+          additionalProperties: false
+        },
+        annotations: READ_ONLY
+      },
+      {
+        name: "read_journal_pages",
+        title: "Read journal pages",
+        description: "Reads what the user wrote in their private journal on a day or a range of days (at most #{MAX_READ_DAYS}): each question they answered with their answer, and their free notes. Days they didn't write are left out. This is personal, sensitive writing: use it to understand and support them, and don't quote it back at length unless they ask.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            from: DATE.merge(description: "The first day to read (YYYY-MM-DD)."),
+            to: DATE.merge(description: "The last day to read (YYYY-MM-DD). Defaults to `from`, a single day.")
+          },
+          required: [ "from" ],
+          additionalProperties: false
+        },
+        annotations: READ_ONLY
+      },
+      {
+        name: "search_journal",
+        title: "Search the journal",
+        description: "Finds days where the user wrote a word or phrase in their private journal (case-insensitive, in their answers and notes), newest first, with the question and a short passage around each match. Read a day with read_journal_pages for the whole page.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string", minLength: 2, maxLength: 200, description: "The word or phrase to find." },
+            limit: { type: "integer", minimum: 1, maximum: 50, description: "At most this many matches (default 20)." }
+          },
+          required: [ "query" ],
+          additionalProperties: false
+        },
+        annotations: READ_ONLY
       }
     ].freeze
 
@@ -69,7 +121,8 @@ module Mcp
         protocolVersion: PROTOCOL_VERSIONS.include?(requested) ? requested : PROTOCOL_VERSIONS.first,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "journal", title: "Journal", version: "1.0" },
-        instructions: "Journal is the user's private daily journal. Each morning, call get_todays_questions, write one question per open slot drawing on what you know about the user, then call submit_todays_questions."
+        instructions: "Journal is the user's private daily journal. Each morning, call get_todays_questions, write one question per open slot drawing on what you know about the user, then call submit_todays_questions. " \
+                      "list_journal_pages, read_journal_pages and search_journal read what they've written; treat it with care."
       }
     end
 
@@ -78,6 +131,9 @@ module Mcp
       data = case params["name"]
       when "get_todays_questions" then todays_questions
       when "submit_todays_questions" then submit(args)
+      when "list_journal_pages" then list_pages(args)
+      when "read_journal_pages" then read_pages(args)
+      when "search_journal" then search(args)
       else raise ToolError, "Unknown tool: #{params['name']}"
       end
       Rails.logger.info("[mcp] user=#{@user.id} tool=#{params['name']}")
@@ -122,6 +178,86 @@ module Mcp
         data[:message] += " #{result.ignored.size} more didn't fit the open slots and weren't saved."
       end
       data
+    end
+
+    # Pages the user actually wrote on, newest first.
+    def written_pages
+      answered = EntryPrompt.where("entry_prompts.entry_id = entries.id AND btrim(entry_prompts.response) <> ''")
+      @user.entries.where("btrim(entries.notes) <> ''").or(@user.entries.where(answered.arel.exists))
+        .order(date: :desc)
+    end
+
+    def list_pages(args)
+      to = date_arg(args, "to") || @user.today
+      from = date_arg(args, "from") || to - RECENT_DAYS
+      raise ToolError, "`from` must be on or before `to`." if from > to
+
+      limit = int_arg(args, "limit", default: 30, max: 100)
+      entries = written_pages.where(date: from..to).includes(:entry_prompts).limit(limit + 1).to_a
+      pages = entries.first(limit).map { |e| EntryPresenter.summary(e).merge(weekday: e.date.strftime("%A")) }
+      { from: from.iso8601, to: to.iso8601, pages: pages, more: entries.size > limit ? "There are more days in this range; narrow it or raise limit." : nil }.compact
+    end
+
+    def read_pages(args)
+      from = date_arg(args, "from") or raise ToolError, "`from` is required (YYYY-MM-DD)."
+      to = date_arg(args, "to") || from
+      raise ToolError, "`from` must be on or before `to`." if from > to
+      raise ToolError, "Read at most #{MAX_READ_DAYS} days at a time." if (to - from).to_i >= MAX_READ_DAYS
+
+      pages = written_pages.where(date: from..to).reorder(:date).includes(:entry_prompts).map do |e|
+        {
+          date: e.date.iso8601,
+          weekday: e.date.strftime("%A"),
+          answers: e.entry_prompts.select(&:answered?).map { |p| { question: p.body, answer: p.response.strip } },
+          notes: e.notes.strip.presence
+        }.compact
+      end
+      data = { from: from.iso8601, to: to.iso8601, pages: pages }
+      data[:note] = "The user didn't write on #{from == to ? 'that day' : 'any of those days'}." if pages.empty?
+      data
+    end
+
+    def search(args)
+      query = args["query"].to_s.squish
+      raise ToolError, "query must be 2 to 200 characters." unless query.length.between?(2, 200)
+
+      limit = int_arg(args, "limit", default: 20, max: 50)
+      like = "%#{ActiveRecord::Base.sanitize_sql_like(query)}%"
+      entries = @user.entries.where(date: ..@user.today)
+      answers = EntryPrompt.joins(:entry).merge(entries).where("entry_prompts.response ILIKE ?", like)
+        .order("entries.date DESC", :position).limit(limit).pluck("entries.date", :body, :response)
+      notes = entries.where("entries.notes ILIKE ?", like).order(date: :desc).limit(limit).pluck(:date, :notes)
+
+      matches = (answers + notes.map { |d, text| [ d, nil, text ] })
+        .sort_by { |d, *| -d.jd }.first(limit)
+        .map { |d, q, text| { date: d.iso8601, question: q, in_notes: q.nil? || nil, passage: passage(text, query) }.compact }
+      { query: query, matches: matches, note: matches.empty? ? "Nothing the user wrote mentions that." : nil }.compact
+    end
+
+    # About 240 characters of `text` around the first match of `query`.
+    def passage(text, query, around: 120)
+      text = text.squish
+      at = text.downcase.index(query.downcase) || 0
+      start = [ at - around, 0 ].max
+      stop = [ at + query.length + around, text.length ].min
+      "#{'…' if start.positive?}#{text[start...stop].strip}#{'…' if stop < text.length}"
+    end
+
+    def date_arg(args, key)
+      value = args[key]
+      return nil if value.blank?
+
+      Date.iso8601(value.to_s)
+    rescue Date::Error
+      raise ToolError, "`#{key}` must be a date as YYYY-MM-DD."
+    end
+
+    def int_arg(args, key, default:, max:)
+      value = args[key]
+      return default if value.nil?
+      raise ToolError, "`#{key}` must be a whole number from 1 to #{max}." unless value.is_a?(Integer) && value.between?(1, max)
+
+      value
     end
 
     def recent_questions(date)
