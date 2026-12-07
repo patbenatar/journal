@@ -45,7 +45,7 @@ final class DayTests: JournalUITestCase {
         let keyboard = app.keyboards.firstMatch.frame
         snap("day-not-saved")
         XCTAssertLessThanOrEqual(pill.maxY, keyboard.minY, "the pill floats above the keyboard")
-        XCTAssertGreaterThan(pill.midX, app.windows.firstMatch.frame.midX, "on the right")
+        XCTAssertGreaterThan(pill.maxX, app.windows.firstMatch.frame.maxX - 40, "against the right edge")
     }
 
     func testOpeningACardBelowALongAnswerGlidesItToTheTop() {
