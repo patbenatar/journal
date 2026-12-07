@@ -112,6 +112,9 @@ struct HorizonView: View {
 
     var height: CGFloat = 320
     var scroll: ScrollTracker?
+    /// On a day page, the water fades into the page's own colour of the hour
+    /// (DayPalette), so the sky has no edge.
+    var followsDay = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -122,7 +125,7 @@ struct HorizonView: View {
             let hour = Sky.hour(at: timeline.date)
             // Slow time for drifting: a still frame with Reduce Motion.
             let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
-            HorizonCanvas(hour: hour, t: t, dark: scheme == .dark, height: height)
+            HorizonCanvas(hour: hour, t: t, dark: scheme == .dark, height: height, followsDay: followsDay)
         }
         .frame(height: height)
         .frame(maxWidth: .infinity)
@@ -140,6 +143,7 @@ private struct HorizonCanvas: View {
     let t: Double
     let dark: Bool
     let height: CGFloat
+    var followsDay = false
 
     /// Where the sky meets the water, as a fraction of the height.
     static let waterline: CGFloat = 0.6
@@ -150,7 +154,7 @@ private struct HorizonCanvas: View {
 
     var body: some View {
         let sky = Sky.palette(hour: hour, dark: dark)
-        let base = dark ? RGB(0x11181A) : RGB(0xEDF1EF)
+        let base = followsDay ? DayPalette.Tones.at(hour: hour, dark: dark).base : (dark ? RGB(0x11181A) : RGB(0xEDF1EF))
         let night = Sky.nightAmount(hour: hour)
         let water = Sky.waterLight(hour: hour)
 

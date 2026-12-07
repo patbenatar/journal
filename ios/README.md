@@ -38,6 +38,13 @@ The web app's "still water" design, made native:
   laying a broken path of light on the water, and stars at night. It holds
   still with Reduce Motion. `Sky` is the pure, unit-tested model; tests pin the
   hour with `-ui-hour`.
+- **The day page's colours follow the sky** (`Design/DayPalette.swift`): the
+  page takes a wash of the horizon's lowest colour (so the sky has no edge),
+  cards a lighter one, and the action colour drifts through the day (rose at
+  dawn, sage mid-morning, sea-teal at noon, amber late, violet at dusk,
+  moon-blue at night). Dark mode runs the same day on the night-lake set.
+  Day-page views read it from `@Environment(\.dayPalette)`; everything else
+  keeps the fixed palette. Tests check WCAG AA at every hour, both modes.
 
 ## Name
 

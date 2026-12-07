@@ -31,6 +31,11 @@ struct DayView: View {
     @State private var titleHidden = false
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var viewportHeight: CGFloat = 0
+    /// The hour the page's colours follow; moves on every minute.
+    @State private var hour = Sky.hour()
+    @Environment(\.colorScheme) private var scheme
+
+    private var palette: DayPalette { DayPalette.at(hour: hour, dark: scheme == .dark) }
 
     /// Today's page carries the app menu (Past days, Settings) as the last
     /// toolbar icon; past pages don't.
@@ -46,7 +51,7 @@ struct DayView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.date.title)
                     .font(.serif(30, weight: .light))
-                    .foregroundStyle(Color.ink)
+                    .foregroundStyle(palette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
                     .accessibilityAddTraits(.isHeader)
@@ -74,8 +79,10 @@ struct DayView: View {
             // Measured without the keyboard, so the room doesn't shrink as it rises.
             if new > viewportHeight { viewportHeight = new }
         }
-        .background(alignment: .top) { HorizonView(scroll: scroll).ignoresSafeArea(edges: .top) }
-        .background(Color.base.ignoresSafeArea())
+        .background(alignment: .top) { HorizonView(scroll: scroll, followsDay: true).ignoresSafeArea(edges: .top) }
+        .background(palette.base.ignoresSafeArea())
+        .environment(\.dayPalette, palette)
+        .tint(palette.accent)
         .toolbar { toolbar }
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -83,8 +90,18 @@ struct DayView: View {
             await model.load()
         }
         .task(id: model.hasPending) { await model.pollWhilePending() }
+        .task {
+            // The colours drift so slowly that a minute's step can't be seen.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                hour = Sky.hour()
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.load() } }
+            if phase == .active {
+                hour = Sky.hour()
+                Task { await model.load() }
+            }
         }
     }
 
@@ -94,7 +111,7 @@ struct DayView: View {
             // The date rides in the bar once its heading has scrolled away.
             Text(model.date.title)
                 .font(.serif(17))
-                .foregroundStyle(Color.ink)
+                .foregroundStyle(palette.ink)
                 .opacity(titleHidden ? 1 : 0)
                 .animation(Motion.gentle, value: titleHidden)
         }
@@ -104,6 +121,7 @@ struct DayView: View {
                     Task { await addQuestion() }
                 }
                 .accessibilityIdentifier("add-prompt")
+                .tint(palette.accent)
 
                 Button(model.showAll ? "Show one question at a time" : "Show all questions",
                        systemImage: model.showAll ? "arrow.down.and.line.horizontal.and.arrow.up" : "arrow.up.and.line.horizontal.and.arrow.down") {
@@ -115,11 +133,12 @@ struct DayView: View {
                     }
                 }
                 .accessibilityIdentifier("toggle-view")
+                .tint(palette.accent)
 
-                if let menu { menu }
+                if let menu { menu.tint(palette.accent) }
             }
         } else if let menu {
-            ToolbarItem(placement: .topBarTrailing) { menu }
+            ToolbarItem(placement: .topBarTrailing) { menu.tint(palette.accent) }
         }
     }
 
@@ -299,6 +318,7 @@ private struct DayCards: View {
 /// it is a single smooth change of shape: the surface grows while its
 /// contents fade from the one-line label to the question and writing area.
 private struct DayCard: View {
+    @Environment(\.dayPalette) private var palette
     @Bindable var model: DayModel
     let key: CardKey
     let mode: CardMode
@@ -343,10 +363,10 @@ private struct DayCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Color.surface, in: .rect(cornerRadius: radius, style: .continuous))
+        .background(palette.surface, in: .rect(cornerRadius: radius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(Color.line.opacity(stacked ? 0.7 : 0), lineWidth: 1)
+                .strokeBorder(palette.line.opacity(stacked ? 0.7 : 0), lineWidth: 1)
         }
         .clipShape(.rect(cornerRadius: radius, style: .continuous))
         .shadow(color: .black.opacity(scheme == .dark ? 0.25 : (stacked ? 0.05 : 0.06)),
@@ -372,19 +392,20 @@ private struct DayCard: View {
 
 /// A tucked card's one line, and a dot that fills once it's answered.
 private struct StackedRow: View {
+    @Environment(\.dayPalette) private var palette
     let label: String
     let answered: Bool
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Circle()
-                .strokeBorder(answered ? Color.clear : Color.faint, lineWidth: 1.5)
-                .background(Circle().fill(answered ? Color.sage : Color.clear))
+                .strokeBorder(answered ? Color.clear : palette.faint, lineWidth: 1.5)
+                .background(Circle().fill(answered ? palette.accent : Color.clear))
                 .frame(width: 9, height: 9)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             Text(label)
                 .font(.serif(17))
-                .foregroundStyle(Color.soft)
+                .foregroundStyle(palette.soft)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -397,6 +418,7 @@ private struct StackedRow: View {
 }
 
 struct PromptCardContent: View {
+    @Environment(\.dayPalette) private var palette
     @Bindable var model: DayModel
     let prompt: EntryPrompt
     let mode: CardMode
@@ -435,7 +457,7 @@ struct PromptCardContent: View {
                 TextField("Write whatever comes…", text: Binding(get: { model.response(prompt.id) }, set: { model.setResponse(prompt.id, $0) }), axis: .vertical)
                     .font(.writing)
                     .lineSpacing(6)
-                    .foregroundStyle(Color.ink)
+                    .foregroundStyle(palette.ink)
                     .lineLimit((mode == .open ? 7 : 2)...)
                     .focused(focus, equals: .response(prompt.id))
                     .accessibilityLabel("Response to: \(prompt.body.isEmpty ? "your question" : prompt.body)")
@@ -455,7 +477,7 @@ struct PromptCardContent: View {
             Text("\(Image(systemName: "sparkle"))  \(prompt.source == "chatgpt" ? "Written for you by ChatGPT" : "Written for you today")")
                 .foregroundStyle(Color.dusk)
         case .custom:
-            Text("Your question").foregroundStyle(Color.soft)
+            Text("Your question").foregroundStyle(palette.soft)
         case .fixed:
             nil
         }
@@ -465,30 +487,30 @@ struct PromptCardContent: View {
     private var question: some View {
         if prompt.waitingForChatGPT {
             VStack(alignment: .leading, spacing: 8) {
-                Text("ChatGPT hasn't written this one yet.").font(.serif(18)).foregroundStyle(Color.soft)
-                Text("It will appear here when it does.").font(.system(size: 14)).foregroundStyle(Color.soft)
+                Text("ChatGPT hasn't written this one yet.").font(.serif(18)).foregroundStyle(palette.soft)
+                Text("It will appear here when it does.").font(.system(size: 14)).foregroundStyle(palette.soft)
             }
             .accessibilityIdentifier("prompt-waiting")
         } else if prompt.status == .pending {
             VStack(alignment: .leading, spacing: 12) {
                 ShimmerLine(widthFraction: 0.92)
                 ShimmerLine(widthFraction: 0.64)
-                Text("Finding a question for you…").font(.system(size: 14)).foregroundStyle(Color.soft)
+                Text("Finding a question for you…").font(.system(size: 14)).foregroundStyle(palette.soft)
             }
             .padding(.top, 6)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("prompt-pending")
         } else if prompt.status == .failed {
             VStack(alignment: .leading, spacing: 6) {
-                Text("No question came through this time.").font(.serif(18)).foregroundStyle(Color.soft)
+                Text("No question came through this time.").font(.serif(18)).foregroundStyle(palette.soft)
                 Button("Try again", systemImage: "arrow.clockwise") { Task { await model.regenerate(prompt) } }
                     .font(.system(size: 15))
-                    .tint(Color.sage)
+                    .tint(palette.accent)
             }
         } else if prompt.kind == .custom {
             TextField("What would you like to reflect on?", text: Binding(get: { model.body(prompt.id) }, set: { model.setBody(prompt.id, $0) }), axis: .vertical)
                 .font(.serif(questionSize))
-                .foregroundStyle(Color.soft)
+                .foregroundStyle(palette.soft)
                 .lineLimit(1...)
                 .focused(focus, equals: .body(prompt.id))
                 .accessibilityLabel("Your question")
@@ -496,7 +518,7 @@ struct PromptCardContent: View {
         } else {
             Text(prompt.body)
                 .font(.serif(questionSize))
-                .foregroundStyle(Color.soft)
+                .foregroundStyle(palette.soft)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("question-\(prompt.id)")
@@ -520,7 +542,7 @@ struct PromptCardContent: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Color.soft.opacity(0.8))
+                .foregroundStyle(palette.soft.opacity(0.8))
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
@@ -534,6 +556,7 @@ struct PromptCardContent: View {
 }
 
 struct NotesCardContent: View {
+    @Environment(\.dayPalette) private var palette
     static let question = "Anything else on your mind?"
 
     @Bindable var model: DayModel
@@ -544,7 +567,7 @@ struct NotesCardContent: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(Self.question)
                 .font(.serif(23))
-                .foregroundStyle(Color.soft)
+                .foregroundStyle(palette.soft)
                 .accessibilityAddTraits(.isHeader)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .collapsesCard()
@@ -552,7 +575,7 @@ struct NotesCardContent: View {
             TextField("Write freely…", text: Binding(get: { model.notes }, set: { model.setNotes($0) }), axis: .vertical)
                 .font(.writing)
                 .lineSpacing(6)
-                .foregroundStyle(Color.ink)
+                .foregroundStyle(palette.ink)
                 .lineLimit((mode == .open ? 7 : 2)...)
                 .focused(focus, equals: .notes)
                 .accessibilityLabel("General thoughts")
@@ -564,13 +587,14 @@ struct NotesCardContent: View {
 
 /// A quiet placeholder line that slowly brightens and dims.
 struct ShimmerLine: View {
+    @Environment(\.dayPalette) private var palette
     var widthFraction: CGFloat = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
             Capsule()
-                .fill(Color.line)
+                .fill(palette.line)
                 .frame(width: geo.size.width * widthFraction)
                 .phaseAnimator(reduceMotion ? [1.0] : [1.0, 0.45]) { view, phase in view.opacity(phase) } animation: { _ in .easeInOut(duration: 1.2) }
         }
@@ -596,6 +620,7 @@ struct PageSkeleton: View {
 
 /// An empty or error state: what happened, and what to do.
 struct EmptyPage: View {
+    @Environment(\.dayPalette) private var palette
     let title: String
     var message: String?
     var action: String?
@@ -610,12 +635,12 @@ struct EmptyPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.serif(22, weight: .light)).foregroundStyle(Color.ink)
-            if let message { Text(message).font(.system(size: 15)).foregroundStyle(Color.soft) }
+            Text(title).font(.serif(22, weight: .light)).foregroundStyle(palette.ink)
+            if let message { Text(message).font(.system(size: 15)).foregroundStyle(palette.soft) }
             if let action {
                 Button(action, action: perform)
                     .buttonStyle(.glassProminent)
-                    .tint(Color.sage)
+                    .tint(palette.accent)
                     .controlSize(.large)
                     .padding(.top, 22)
             }
