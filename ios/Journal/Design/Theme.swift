@@ -71,6 +71,8 @@ enum Motion {
     /// Opening a card: the card grows and the page glides it to the top as
     /// one smooth, unbouncy motion.
     static let open = Animation.smooth(duration: 0.38)
+    /// The page gliding up to keep the words being written in view.
+    static let follow = Animation.smooth(duration: 0.45)
 
     @MainActor static func animate(_ reduceMotion: Bool, _ animation: Animation = card, _ body: () -> Void) {
         if reduceMotion {

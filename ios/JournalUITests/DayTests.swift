@@ -43,6 +43,8 @@ final class DayTests: JournalUITestCase {
             response.typeText(sentence)
             // Past its first few lines the answer is as tall as its text, and,
             // typing at the end, its last line is the cursor's line.
+            XCTAssertGreaterThanOrEqual((response.value as? String)?.count ?? 0, sentence.count * (i + 1) - 1, "every word typed arrives")
+            if i == 8 { snap("day-long-answer-mid") }
             guard i >= 4 else { continue }
             XCTAssertLessThanOrEqual(response.frame.maxY, keyboard.frame.minY - 8, "the line being written stays above the keyboard")
         }

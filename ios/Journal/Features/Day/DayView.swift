@@ -102,7 +102,12 @@ struct DayView: View {
         // As an answer grows past the keyboard, keep the words being written
         // in view (after the keystroke has been laid out).
         .onChange(of: focusedText) {
-            Task { @MainActor in CaretFollower.follow(reduceMotion: reduceMotion) }
+            Task { @MainActor in
+                guard let distance = CaretFollower.distance() else { return }
+                Motion.animate(reduceMotion, Motion.follow) {
+                    scrollPosition.scrollTo(y: scroll.offset + distance)
+                }
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

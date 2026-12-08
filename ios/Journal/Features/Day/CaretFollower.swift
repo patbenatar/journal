@@ -1,6 +1,6 @@
 import UIKit
 
-/// Keeps the words being written in view as an answer grows past the
+/// Works out how to keep the words being written in view as an answer grows past the
 /// keyboard. It waits until the cursor comes near the bottom of what's
 /// visible, then glides the page up a good chunk at once, leaving room for
 /// several more lines before it has to move again, rather than nudging the
@@ -13,13 +13,17 @@ enum CaretFollower {
     /// ...and brings the cursor back up to this far down the visible area.
     static let landing: CGFloat = 0.4
 
-    static func follow(reduceMotion: Bool) {
+    /// How far the page should scroll down so the cursor stays in view, or
+    /// nil while it's comfortably visible. It only measures: the page itself
+    /// is moved by SwiftUI (moving its scroll view from UIKit fights SwiftUI's
+    /// own scroll position and stalls the page).
+    static func distance() -> CGFloat? {
         guard let input = UIResponder.current as? (UIView & UITextInput),
               let window = input.window,
               let end = input.selectedTextRange?.end,
-              let page = pageScrollView(around: input) else { return }
+              let page = pageScrollView(around: input) else { return nil }
         let caret = input.caretRect(for: end)
-        guard !caret.isNull, !caret.isInfinite, caret.height > 0 else { return }
+        guard !caret.isNull, !caret.isInfinite, caret.height > 0 else { return nil }
         let cursor = input.convert(caret, to: nil)
 
         let visible = page.convert(page.bounds, to: nil)
@@ -27,21 +31,12 @@ enum CaretFollower {
         let top = visible.minY + insets.top
         var bottom = visible.maxY - insets.bottom
         if let keyboard = KeyboardFrame.shared.frame(in: window) { bottom = min(bottom, keyboard.minY) }
-        guard bottom - top > 120, cursor.maxY > bottom - margin else { return }
+        guard bottom - top > 120, cursor.maxY > bottom - margin else { return nil }
 
         let target = top + (bottom - top) * landing
-        let furthest = max(-insets.top, page.contentSize.height + insets.bottom - page.bounds.height)
-        let y = min(page.contentOffset.y + cursor.maxY - target, furthest)
-        guard y > page.contentOffset.y + 1 else { return }
-
-        let offset = CGPoint(x: page.contentOffset.x, y: y)
-        if reduceMotion {
-            page.setContentOffset(offset, animated: false)
-        } else {
-            UIView.animate(withDuration: 0.45, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState, .allowUserInteraction]) {
-                page.contentOffset = offset
-            }
-        }
+        let room = page.contentSize.height + insets.bottom - page.bounds.height - page.contentOffset.y
+        let distance = min(cursor.maxY - target, room)
+        return distance > 1 ? distance : nil
     }
 
     /// The page's scroll view: the nearest scrolling ancestor of the field
