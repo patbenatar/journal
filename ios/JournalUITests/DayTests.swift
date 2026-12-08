@@ -30,6 +30,27 @@ final class DayTests: JournalUITestCase {
         XCTAssertFalse(el(app, "save-failed").exists, "and quietly")
     }
 
+    func testALongAnswerKeepsTheWordsBeingWrittenInView() {
+        let app = waitForToday(launch())
+        app.buttons["stacked-prompt-3"].tap()
+        let response = el(app, "response-3")
+        XCTAssertTrue(response.waitForExistence(timeout: 5))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        dismissKeyboardTip(app)
+        let sentence = "I keep coming back to the walk by the water and how quiet it was. "
+        for i in 0..<12 {
+            response.typeText(sentence)
+            // Past its first few lines the answer is as tall as its text, and,
+            // typing at the end, its last line is the cursor's line.
+            guard i >= 4 else { continue }
+            XCTAssertLessThanOrEqual(response.frame.maxY, keyboard.frame.minY - 8, "the line being written stays above the keyboard")
+        }
+        XCTAssertGreaterThan(response.frame.height, keyboard.frame.minY - app.navigationBars.firstMatch.frame.maxY,
+                             "the answer grew taller than the space above the keyboard")
+        snap("day-long-answer-follows-cursor")
+    }
+
     func testOnlyASaveThatKeepsFailingIsShown() {
         let app = waitForToday(launch(["-ui-scenario", "saves-fail"]))
         app.buttons["stacked-prompt-3"].tap()

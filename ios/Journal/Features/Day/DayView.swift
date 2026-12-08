@@ -20,7 +20,8 @@ final class ScrollTracker {
 /// below; cards never change order. Or every card open at once.
 ///
 /// Opening a card is one motion: the card grows in place while the page
-/// glides it to its top. The keyboard never moves the page (see `open`).
+/// glides it to its top. The keyboard never moves the page (see `open`);
+/// only writing past the keyboard does (see `CaretFollower`).
 struct DayView: View {
     @State private var model: DayModel
     @Environment(Session.self) private var session
@@ -96,6 +97,12 @@ struct DayView: View {
                 try? await Task.sleep(for: .seconds(60))
                 hour = Sky.hour()
             }
+        }
+        .onAppear { KeyboardFrame.shared.start() }
+        // As an answer grows past the keyboard, keep the words being written
+        // in view (after the keystroke has been laid out).
+        .onChange(of: focusedText) {
+            Task { @MainActor in CaretFollower.follow(reduceMotion: reduceMotion) }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -224,13 +231,18 @@ struct DayView: View {
         }
     }
 
-    private func isEmpty(_ field: DayFocus) -> Bool {
-        let text = switch field {
+    private func text(_ field: DayFocus) -> String {
+        switch field {
         case .response(let id): model.response(id)
         case .body(let id): model.body(id)
         case .notes: model.notes
         }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var focusedText: String? { focus.map(text) }
+
+    private func isEmpty(_ field: DayFocus) -> Bool {
+        text(field).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Where the page should scroll so `key`'s card, once open, sits just
