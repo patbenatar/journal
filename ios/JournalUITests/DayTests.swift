@@ -39,7 +39,7 @@ final class DayTests: JournalUITestCase {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         dismissKeyboardTip(app)
         let sentence = "I keep coming back to the walk by the water and how quiet it was. "
-        for i in 0..<12 {
+        for i in 0..<22 {
             response.typeText(sentence)
             // Past its first few lines the answer is as tall as its text, and,
             // typing at the end, its last line is the cursor's line.
