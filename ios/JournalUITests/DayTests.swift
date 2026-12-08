@@ -48,8 +48,10 @@ final class DayTests: JournalUITestCase {
             guard i >= 4 else { continue }
             XCTAssertLessThanOrEqual(response.frame.maxY, keyboard.frame.minY - 8, "the line being written stays above the keyboard")
         }
-        XCTAssertGreaterThan(response.frame.height, keyboard.frame.minY - app.navigationBars.firstMatch.frame.maxY,
-                             "the answer grew taller than the space above the keyboard")
+        // (An answer's reported frame stops at the screen, so check the page
+        // moved instead: the question has gone up under the toolbar.)
+        XCTAssertLessThan(el(app, "question-3").frame.maxY, app.navigationBars.firstMatch.frame.maxY,
+                          "the page scrolled up as the answer grew")
         snap("day-long-answer-follows-cursor")
     }
 
