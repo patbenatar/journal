@@ -24,9 +24,22 @@ def token():
 
 def get(path, **params):
     url = f"{API}/{path}?{urllib.parse.urlencode(params)}"
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token()}"})
-    with urllib.request.urlopen(req) as res:
-        return json.load(res)
+    # App Store Connect has passing outages (500s, dropped connections); a
+    # wait for processing shouldn't fail the build over one.
+    for attempt in range(6):
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token()}"})
+        try:
+            with urllib.request.urlopen(req) as res:
+                return json.load(res)
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == 5:
+                raise
+            print(f"App Store Connect answered {e.code}; trying again", flush=True)
+        except urllib.error.URLError as e:
+            if attempt == 5:
+                raise
+            print(f"App Store Connect unreachable ({e.reason}); trying again", flush=True)
+        time.sleep(15 * (attempt + 1))
 
 
 def post(path, body):
