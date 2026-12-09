@@ -53,6 +53,13 @@ final class DayTests: JournalUITestCase {
         XCTAssertLessThan(el(app, "question-3").frame.maxY, app.navigationBars.firstMatch.frame.maxY,
                           "the page scrolled up as the answer grew")
         snap("day-long-answer-follows-cursor")
+
+        // Dragging on the writing moves the page, never the text inside its box.
+        let question = el(app, "question-3")
+        let before = question.frame.minY
+        response.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+            .press(forDuration: 0.05, thenDragTo: response.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        XCTAssertGreaterThan(question.frame.minY, before + 100, "a drag on the answer scrolls the page")
     }
 
     func testOnlyASaveThatKeepsFailingIsShown() {

@@ -144,7 +144,7 @@
 
   /* Borderless, auto-growing writing area: your words in the book face. */
   .writing {
-    @apply block w-full resize-none border-0 bg-transparent p-0 font-serif text-[18px] leading-[1.7] font-normal text-ink placeholder:text-faint placeholder:italic focus:outline-none focus:ring-0 focus-visible:outline-none;
+    @apply block w-full resize-none overflow-hidden border-0 bg-transparent p-0 font-serif text-[18px] leading-[1.7] font-normal text-ink placeholder:text-faint placeholder:italic focus:outline-none focus:ring-0 focus-visible:outline-none;
   }
 
   /* The day page: one open card at a time, the rest stacked beneath it like

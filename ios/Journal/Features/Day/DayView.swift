@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Where the keyboard's cursor is on the day page.
 enum DayFocus: Hashable {
@@ -70,6 +71,8 @@ struct DayView: View {
             // job afterwards with a second scroll.
             .padding(.bottom, model.showAll ? 140 : max(140, viewportHeight - 120))
             .coordinateSpace(.named(DayCards.page))
+            // Only the page scrolls, never the writing inside a card.
+            .background(PageOwnsScrolling())
         }
         .scrollPosition($scrollPosition)
         .scrollDismissesKeyboard(.interactively)
@@ -103,6 +106,7 @@ struct DayView: View {
         // in view (after the keystroke has been laid out).
         .onChange(of: focusedText) {
             Task { @MainActor in
+                if let field = UIResponder.current as? UITextView { PageOwnsScrolling.tame(in: field) }
                 guard let distance = CaretFollower.distance() else { return }
                 Motion.animate(reduceMotion, Motion.follow) {
                     scrollPosition.scrollTo(y: scroll.offset + distance)
