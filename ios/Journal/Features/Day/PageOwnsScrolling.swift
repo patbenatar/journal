@@ -51,9 +51,6 @@ struct PageOwnsScrolling: UIViewRepresentable {
     @MainActor
     static func tame(in view: UIView) {
         if let text = view as? UITextView {
-            // A text view that can't scroll lets the drag fall through to the
-            // page (and is as tall as its text, which is how it's laid out anyway).
-            if text.isScrollEnabled { text.isScrollEnabled = false }
             text.panGestureRecognizer.isEnabled = false
             text.bounces = false
             text.showsVerticalScrollIndicator = false

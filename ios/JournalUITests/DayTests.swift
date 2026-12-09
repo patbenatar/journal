@@ -55,9 +55,13 @@ final class DayTests: JournalUITestCase {
         snap("day-long-answer-follows-cursor")
 
         // Dragging on the writing moves the page, never the text inside its box.
+        // (Drags stay above the keyboard; one into it starts dismissing it.)
         let question = el(app, "question-3")
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let top = max(response.frame.minY, 0) + 120
         let before = question.frame.minY
-        response.swipeDown()
+        origin.withOffset(CGVector(dx: 200, dy: top)).press(forDuration: 0.01,
+            thenDragTo: origin.withOffset(CGVector(dx: 200, dy: top + 200)), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertGreaterThan(question.frame.minY, before + 100, "a drag on the answer scrolls the page")
     }
 
