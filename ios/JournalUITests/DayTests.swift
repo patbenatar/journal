@@ -57,8 +57,7 @@ final class DayTests: JournalUITestCase {
         // Dragging on the writing moves the page, never the text inside its box.
         let question = el(app, "question-3")
         let before = question.frame.minY
-        response.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
-            .press(forDuration: 0.05, thenDragTo: response.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+        response.swipeDown()
         XCTAssertGreaterThan(question.frame.minY, before + 100, "a drag on the answer scrolls the page")
     }
 
