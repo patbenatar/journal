@@ -116,6 +116,15 @@ keep the `js` service running or `npm run build`).
   - The page is one flat color (`--base`, matching `theme-color`), so the app
     meets the iOS status bar seamlessly. No gradients or glows behind the
     header; no ambient motion; respect `prefers-reduced-motion`.
+- **Renewals** are small daily self-care to-dos (`Renewal` in Settings,
+  `EntryRenewal` on a page). `every_n_days` 1 = every day; N = once in each
+  N-day window on a hashed random day (`Renewals::Schedule`). Today's page
+  follows Settings (`Renewals::Sync` on every GET of today; finished ones stay);
+  past pages are snapshots. On the page (`components/Renewals.tsx`) the label and
+  the horizon progress line share one row; a finished renewal's mark (sun at
+  dawn, flower by day, aura at dusk, star at night) glides up to the line, and
+  the hour's finale plays when all are done. The open/closed list is kept per
+  device and never closes by itself.
 - **The ChatGPT connector** is an MCP server at `/mcp` behind the app's own
   OAuth 2.1 server (`app/controllers/oauth`, `app/services/oauth`,
   `app/services/mcp/server.rb`). MCP tools call the same services as the UI

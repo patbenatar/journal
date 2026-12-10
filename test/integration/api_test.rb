@@ -172,4 +172,49 @@ class ApiTest < ActionDispatch::IntegrationTest
       patch "/api/me", params: { user: { fresh_question_source: "app" } }, as: :json
     end
   end
+
+  test "renewals: set up in Settings, ticked off on the page, undone" do
+    post "/api/renewals", params: { renewal: { name: "Walk outside" } }, as: :json
+    assert_response :created
+    post "/api/renewals", params: { renewal: { name: "Call someone", every_n_days: 3 } }, as: :json
+    call = response.parsed_body
+    assert_equal 3, call["upcoming"].size
+
+    get "/api/renewals", as: :json
+    assert_equal [ "Walk outside", "Call someone" ], response.parsed_body["renewals"].map { |r| r["name"] }
+
+    get "/api/entries/#{@today.iso8601}", as: :json
+    walk = response.parsed_body["renewals"].find { |r| r["name"] == "Walk outside" }
+    assert_equal false, walk["done"]
+
+    patch "/api/entry_renewals/#{walk["id"]}", params: { entry_renewal: { done: true } }, as: :json
+    assert_response :success
+    assert response.parsed_body["done"]
+    assert response.parsed_body["completed_at"]
+
+    patch "/api/entry_renewals/#{walk["id"]}", params: { entry_renewal: { done: false } }, as: :json
+    assert_equal false, response.parsed_body["done"]
+
+    patch "/api/renewals/#{call["id"]}", params: { renewal: { every_n_days: 99 } }, as: :json
+    assert_response :unprocessable_content
+
+    delete "/api/renewals/#{call["id"]}", as: :json
+    assert_response :no_content
+  end
+
+  test "another user's renewals are not reachable" do
+    other = create_user
+    renewal = other.renewals.create!(name: "Theirs")
+    row = Entries::Open.call(user: other, date: other.today).entry_renewals.first
+
+    patch "/api/renewals/#{renewal.id}", params: { renewal: { name: "Mine now" } }, as: :json
+    assert_response :not_found
+    delete "/api/renewals/#{renewal.id}", as: :json
+    assert_response :not_found
+    patch "/api/entry_renewals/#{row.id}", params: { entry_renewal: { done: true } }, as: :json
+    assert_response :not_found
+    assert_not row.reload.done?
+    get "/api/renewals", as: :json
+    assert_empty response.parsed_body["renewals"]
+  end
 end

@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// Settings: the questions on every page, who writes the fresh ones, and the
-/// private note about you. Text autosaves; choices save as they're made.
+/// Settings: the questions on every page, the daily renewals, who writes the
+/// fresh questions, and the private note about you. Text autosaves; choices save as they're made.
 @MainActor
 @Observable
 final class SettingsModel {
@@ -10,6 +10,9 @@ final class SettingsModel {
     private(set) var failed = false
     /// A template just added, so its row can take the cursor.
     var focusTemplate: Int?
+    private(set) var renewals: [Renewal]?
+    /// A renewal just added, so its row can take the cursor.
+    var focusRenewal: Int?
 
     @ObservationIgnored private let session: Session
     @ObservationIgnored private let center: SaveCenter?
@@ -33,6 +36,7 @@ final class SettingsModel {
         } catch {
             failed = templates == nil
         }
+        if let page: RenewalsPage = try? await client.get("/api/renewals") { renewals = page.renewals }
     }
 
     func add(_ kind: PromptKind) async {
@@ -62,6 +66,56 @@ final class SettingsModel {
         templates = (templates ?? []).filter { $0.kind != kind } + ofKind
         struct Reorder: Encodable { let ids: [Int] }
         try? await client.send("POST", "/api/prompt_templates/reorder", body: Reorder(ids: ofKind.map(\.id)))
+    }
+
+    // MARK: Renewals
+
+    private struct RenewalBody: Encodable {
+        struct Fields: Encodable { var name: String?; var everyNDays: Int? }
+        let renewal: Fields
+    }
+
+    func addRenewal() async {
+        guard let created: Renewal = try? await client.send("POST", "/api/renewals",
+                                                            body: RenewalBody(renewal: .init(name: "", everyNDays: 1))) else { return }
+        if renewals == nil { renewals = [] }
+        renewals?.append(created)
+        focusRenewal = created.id
+    }
+
+    func setRenewalName(_ id: Int, _ value: String) {
+        guard let i = renewals?.firstIndex(where: { $0.id == id }) else { return }
+        let saver = saverFor("renewal-\(id)", initial: renewals![i].name) { [client] v in
+            try await client.send("PATCH", "/api/renewals/\(id)", body: RenewalBody(renewal: .init(name: v)))
+        }
+        renewals![i].name = value
+        saver.update(value)
+    }
+
+    /// Every day (1), or once in every `days`-day window (2–30).
+    func setRenewalEvery(_ id: Int, _ days: Int) async {
+        guard let i = renewals?.firstIndex(where: { $0.id == id }) else { return }
+        let days = min(max(days, 1), 30)
+        renewals![i].everyNDays = days
+        guard let saved: Renewal = try? await client.send("PATCH", "/api/renewals/\(id)",
+                                                          body: RenewalBody(renewal: .init(everyNDays: days))) else { return }
+        // Only if nothing changed meanwhile (a stepper can be tapped quickly).
+        if let j = renewals?.firstIndex(where: { $0.id == id }), renewals![j].everyNDays == saved.everyNDays {
+            renewals![j].upcoming = saved.upcoming
+        }
+    }
+
+    func removeRenewal(_ renewal: Renewal) async {
+        renewals?.removeAll { $0.id == renewal.id }
+        try? await client.delete("/api/renewals/\(renewal.id)")
+    }
+
+    func moveRenewals(from source: IndexSet, to destination: Int) async {
+        guard var list = renewals else { return }
+        list.move(fromOffsets: source, toOffset: destination)
+        renewals = list
+        struct Reorder: Encodable { let ids: [Int] }
+        try? await client.send("POST", "/api/renewals/reorder", body: Reorder(ids: list.map(\.id)))
     }
 
     // MARK: About you

@@ -16,8 +16,8 @@ final class ScrollTracker {
     var offset: CGFloat = 0
 }
 
-/// A day's page: the date over the horizon, then its cards. One question is
-/// open at a time, floating between a pile of stacked cards above it and one
+/// A day's page: the date over the horizon, the day's renewals, then its
+/// cards. One question is open at a time, floating between a pile of stacked cards above it and one
 /// below; cards never change order. Or every card open at once.
 ///
 /// Opening a card is one motion: the card grows in place while the page
@@ -61,6 +61,12 @@ struct DayView: View {
                     .padding(.top, HorizonView.titleInset)
                     .padding(.bottom, 24)
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { titleHidden = $0 }
+
+                if model.state == .ready && !model.renewals.isEmpty {
+                    RenewalsSection(model: model, hour: hour)
+                        .padding(.top, -10)
+                        .padding(.bottom, 18)
+                }
 
                 content
             }

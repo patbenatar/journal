@@ -6,7 +6,9 @@ import Foundation
 ///
 /// Scenarios (`-ui-scenario <name>`): `waiting` (today's fresh question is
 /// waiting for ChatGPT), `pending` (one is being written), `chatgpt` (ChatGPT
-/// writes fresh questions and is connected), `empty` (no past pages).
+/// writes fresh questions and is connected), `empty` (no past pages),
+/// `renewals-done` (every renewal of today is done), `no-renewals` (none set
+/// up).
 struct FixtureTransport: APITransport {
     let store = FixtureStore(scenario: UITestLaunch.scenario)
 
@@ -21,6 +23,7 @@ actor FixtureStore {
     private var me: [String: Any]
     private var today: [String: Any]
     private var templates: [[String: Any]]
+    private var renewals: [[String: Any]]
     private var nextId = 500
 
     init(scenario: String?) {
@@ -46,10 +49,26 @@ actor FixtureStore {
         default: ["id": 3, "kind": "random", "status": "ready", "source": chatgpt ? "chatgpt" : "openai",
                   "body": "When you imagine letting someone close see you tired and unsure, what do you hope they would do?", "response": "", "position": 2]
         }
+        let allDone = scenario == "renewals-done"
+        let earlier = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-2 * 3600))
+        let todays: [[String: Any]] = scenario == "no-renewals" ? [] : [
+            ["id": 41, "name": "Walk outside", "every_n_days": 1, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
+            ["id": 42, "name": "Stretch for ten minutes", "every_n_days": 1, "done": true, "completed_at": earlier],
+            ["id": 43, "name": "Read before bed", "every_n_days": 1, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
+            ["id": 44, "name": "Call someone I love", "every_n_days": 3, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
+        ]
+        let soon = { (days: Int) in DayDate(Date()).adding(days: days).iso }
+        renewals = scenario == "no-renewals" ? [] : [
+            ["id": 31, "name": "Walk outside", "every_n_days": 1, "position": 0, "upcoming": []],
+            ["id": 32, "name": "Stretch for ten minutes", "every_n_days": 1, "position": 1, "upcoming": []],
+            ["id": 33, "name": "Read before bed", "every_n_days": 1, "position": 2, "upcoming": []],
+            ["id": 34, "name": "Call someone I love", "every_n_days": 3, "position": 3, "upcoming": [soon(0), soon(4), soon(6)]],
+        ]
         today = [
             "date": todayIso,
             "notes": "",
             "updated_at": "2026-12-06T13:02:11.000Z",
+            "renewals": todays,
             "prompts": [
                 ["id": 1, "kind": "fixed", "status": "ready", "source": "template",
                  "body": "What am I feeling today? How does it present in my body?",
@@ -131,6 +150,41 @@ actor FixtureStore {
         case ("POST", "prompt_templates/reorder"):
             return json(["prompt_templates": templates])
 
+        case ("PATCH", "entry_renewals/:id"):
+            let id = Int(parts[2])!
+            let done = (body["entry_renewal"] as? [String: Any])?["done"] as? Bool ?? false
+            var list = today["renewals"] as! [[String: Any]]
+            guard let i = list.firstIndex(where: { ($0["id"] as! Int) == id }) else { return json(["error": "not_found"], status: 404) }
+            list[i]["done"] = done
+            list[i]["completed_at"] = done ? ISO8601DateFormatter().string(from: Date()) : NSNull()
+            today["renewals"] = list
+            return json(list[i])
+
+        case ("GET", "renewals"):
+            return json(["renewals": renewals])
+        case ("POST", "renewals"):
+            nextId += 1
+            let fields = body["renewal"] as? [String: Any] ?? [:]
+            let renewal: [String: Any] = ["id": nextId, "name": fields["name"] ?? "", "every_n_days": fields["every_n_days"] ?? 1,
+                                          "position": renewals.count, "upcoming": []]
+            renewals.append(renewal)
+            return json(renewal, status: 201)
+        case ("PATCH", "renewals/:id"):
+            let id = Int(parts[2])!
+            guard let i = renewals.firstIndex(where: { ($0["id"] as! Int) == id }) else { return json(["error": "not_found"], status: 404) }
+            for (k, v) in body["renewal"] as? [String: Any] ?? [:] { renewals[i][k] = v }
+            let every = renewals[i]["every_n_days"] as? Int ?? 1
+            let start = DayDate(Date())
+            renewals[i]["upcoming"] = every > 1 ? [1, 1 + every, 1 + 2 * every].map { start.adding(days: $0).iso } : []
+            return json(renewals[i])
+        case ("DELETE", "renewals/:id"):
+            renewals.removeAll { ($0["id"] as! Int) == Int(parts[2])! }
+            return (204, Data())
+        case ("POST", "renewals/reorder"):
+            let ids = body["ids"] as? [Int] ?? []
+            renewals.sort { (ids.firstIndex(of: $0["id"] as! Int) ?? .max) < (ids.firstIndex(of: $1["id"] as! Int) ?? .max) }
+            return json(["renewals": renewals])
+
         case ("DELETE", "connections/:id"):
             me["connections"] = []
             return (204, Data())
@@ -168,9 +222,21 @@ actor FixtureStore {
         }
     }
 
+    /// The device's UTC offset ("+01:00"), so a past page's times are local.
+    private static var pastOffset: String {
+        let seconds = TimeZone.current.secondsFromGMT()
+        return String(format: "%@%02d:%02d", seconds < 0 ? "-" : "+", abs(seconds) / 3600, abs(seconds) % 3600 / 60)
+    }
+
     static func pastEntry(_ date: String) -> [String: Any] {
         [
             "date": date, "notes": "Quiet evening. Early night.", "updated_at": "2026-12-01T21:02:11.000Z",
+            // Finished in the evening, so the past page's marks are stars.
+            "renewals": [
+                ["id": 141, "name": "Walk outside", "every_n_days": 1, "done": true, "completed_at": "\(date)T21:40:00\(pastOffset)"],
+                ["id": 142, "name": "Stretch for ten minutes", "every_n_days": 1, "done": true, "completed_at": "\(date)T22:05:00\(pastOffset)"],
+                ["id": 143, "name": "Read before bed", "every_n_days": 1, "done": false, "completed_at": NSNull()],
+            ],
             "prompts": [
                 ["id": 101, "kind": "fixed", "status": "ready", "source": "template", "body": "What am I feeling today? How does it present in my body?",
                  "response": excerpts[0], "position": 0],

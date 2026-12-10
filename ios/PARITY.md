@@ -28,6 +28,17 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Notes ("Anything else on your mind?")
 - [x][x] A future day; a past day with no page ("Start a page")
 
+## Renewals
+- [x][x] Today's renewals between the date and the cards, only when there are any
+- [x][x] "Renewals" and the horizon progress line on one row; marks fill the line left to right
+- [x][x] Tick one off: the circle becomes the mark for that part of the day (dawn sun, day flower, dusk aura, night star) and glides to the line; the row folds away
+  - iOS: a light haptic on each, a success haptic on the finale.
+- [x][x] Tap "Renewals" to show finished ones too (tap one to undo); stays open until tapped again, remembered per device
+- [x][x] All done: light runs along the line, then that part of the day's finale
+- [x][x] A past page keeps its renewals; its marks follow when the last one was done
+- [x][x] Reduce Motion: no flight, instant states, the finale already there
+- [x][x] Settings: add, rename (autosaved), remove, reorder; every day, or now and then (once every 2–30 days) with when it's next due
+
 ## Past days
 - [x][x] Pages by month, newest first, with excerpt and counts; load more
 - [x][x] Open a past day; go to any date

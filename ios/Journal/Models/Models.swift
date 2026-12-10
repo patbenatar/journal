@@ -53,6 +53,20 @@ struct Entry: Decodable, Sendable, Equatable {
     let date: String
     var notes: String
     var prompts: [EntryPrompt]
+    /// The day's renewals, in order (absent from older servers).
+    var renewals: [EntryRenewal]?
+}
+
+/// A renewal on one day's page, and whether it's done.
+struct EntryRenewal: Decodable, Sendable, Equatable, Identifiable {
+    let id: Int
+    var name: String
+    var everyNDays: Int
+    var done: Bool
+    var completedAt: Date?
+
+    /// It comes now and then rather than every day.
+    var occasional: Bool { everyNDays > 1 }
 }
 
 struct EntrySummary: Decodable, Sendable, Equatable, Identifiable {
@@ -81,4 +95,19 @@ struct PromptTemplate: Decodable, Sendable, Equatable, Identifiable {
 
 struct PromptTemplatesPage: Decodable, Sendable {
     let promptTemplates: [PromptTemplate]
+}
+
+/// One of the user's renewals (Settings → Renewals). `everyNDays` is 1 for
+/// every day, or N for once in every N-day window, on a day picked at random.
+struct Renewal: Decodable, Sendable, Equatable, Identifiable {
+    let id: Int
+    var name: String
+    var everyNDays: Int
+    var position: Int
+    /// The next days it's due (yyyy-MM-dd); empty for every day.
+    var upcoming: [String]
+}
+
+struct RenewalsPage: Decodable, Sendable {
+    let renewals: [Renewal]
 }

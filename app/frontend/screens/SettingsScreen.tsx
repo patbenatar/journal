@@ -4,6 +4,7 @@ import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
 import { ChevronDown, ChevronUp, Plus, Sparkle, Trash } from "../components/Icons"
 import { ScreenHeader } from "../components/ScreenHeader"
+import { RenewalsSettings } from "./RenewalsSettings"
 
 const SCHEDULED_TASK =
   "Every morning, use my Journal app: call get_todays_questions, then write one fresh journaling question for each open slot, following that slot's instructions and drawing on what you know about me and what I've been working through lately. Don't repeat recent questions. Save them with submit_todays_questions, then reply with one word: Done."
@@ -92,6 +93,8 @@ export function SettingsScreen({ me, onMeChange }: { me: Me; onMeChange: (me: Me
       <p className="mt-4 px-1 text-[13px] leading-relaxed text-soft">
         Changes start with your next new page. To add something to today, use “Add your own question” on today's page.
       </p>
+
+      <RenewalsSettings Section={Section} />
 
       <QuestionWriter me={me} onMeChange={onMeChange} />
 

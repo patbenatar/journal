@@ -8,6 +8,7 @@ import { AutoTextarea } from "../components/AutoTextarea"
 import { CollapseAll, Dots, ExpandAll, Plus, Refresh, Sparkle } from "../components/Icons"
 import { ScreenHeader } from "../components/ScreenHeader"
 import { ActionSheet, type SheetAction } from "../components/Sheet"
+import { Renewals } from "../components/Renewals"
 
 type State =
   | { kind: "loading" }
@@ -234,6 +235,8 @@ export function DayScreen({ date }: { date: string }) {
         ) : state.kind === "missing" ? (
           <Empty title="You didn't write on this day." body="You can still start a page for it now." action={{ label: "Start a page", onClick: startPage }} />
         ) : (
+          <>
+          <Renewals key={date} initial={state.entry.renewals} isToday={date === today} />
           <DayCards
             entry={state.entry}
             date={date}
@@ -248,6 +251,7 @@ export function DayScreen({ date }: { date: string }) {
             onRemove={removePrompt}
             onRegenerate={regenerate}
           />
+          </>
         )}
       </div>
     </div>

@@ -8,6 +8,8 @@ module Entries
   # slots are marked source "chatgpt" and left for the scheduled task
   # (Prompts::Submit) until the deadline, when Prompts::Fallback hands them to
   # the app.
+  #
+  # The renewals due that day are copied on too (Renewals::Sync).
   class Open
     def self.call(user:, date:)
       new(user, date).call
@@ -50,7 +52,7 @@ module Entries
                                     position: position += 1)
       end
       entry.entry_prompts.reset
-      entry
+      Renewals::Sync.call(entry: entry)
     end
   end
 end

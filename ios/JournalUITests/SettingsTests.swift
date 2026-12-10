@@ -50,4 +50,23 @@ final class SettingsTests: JournalUITestCase {
         alert.buttons["Disconnect"].tap()
         XCTAssertTrue(el(app, "not-connected").waitForExistence(timeout: 5))
     }
+
+    func testAddingARenewalThatComesNowAndThen() {
+        let app = openSettings()
+        let add = app.buttons["add-renewal"]
+        reveal(add, in: app)
+        XCTAssertTrue(el(app, "renewal-name-34").exists, "existing renewals are listed")
+        add.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new renewal takes the cursor")
+        dismissKeyboardTip(app)
+        app.typeText("Drink a glass of water")
+        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
+
+        let often = el(app, "renewal-often-501")
+        reveal(often, in: app)
+        often.buttons["Now and then"].tap()
+        XCTAssertTrue(app.staticTexts["Once every 3 days"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Next: tomorrow"].waitForExistence(timeout: 5))
+        snap("settings-renewals")
+    }
 }

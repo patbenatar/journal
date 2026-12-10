@@ -34,4 +34,14 @@ final class MotionTests: JournalUITestCase {
         _ = waitForToday(launch(dark: true, hour: 19))
         sleep(8)  // the sky drifts; stars and water shimmer
     }
+
+    func test4RenewalsGliding() {
+        let app = waitForToday(launch(hour: 12))
+        sleep(1)
+        for id in [41, 43, 44] {
+            app.buttons["renewal-\(id)"].tap()
+            sleep(2)
+        }
+        sleep(4)  // the light runs along the line, then the bloom opens
+    }
 }

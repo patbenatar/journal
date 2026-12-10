@@ -21,7 +21,8 @@ module Api
       return render_future if date > current_user.today
 
       entry = if date == current_user.today
-        Entries::Open.call(user: current_user, date: date)
+        # Today's renewals follow Settings; past pages keep their snapshot.
+        Renewals::Sync.call(entry: Entries::Open.call(user: current_user, date: date))
       else
         current_user.entries.find_by!(date: date)
       end

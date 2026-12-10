@@ -59,3 +59,6 @@ export const CollapseAll = ({ className = "size-5" }: P) => (
 export const Close = ({ className = "size-5" }: P) => (
   <svg {...base} className={className}><path d="M6 6l12 12M18 6 6 18" /></svg>
 )
+export const Minus = ({ className = "size-4" }: P) => (
+  <svg {...base} className={className}><path d="M5 12h14" /></svg>
+)

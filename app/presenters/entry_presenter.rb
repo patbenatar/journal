@@ -7,7 +7,18 @@ module EntryPresenter
       date: entry.date.iso8601,
       notes: entry.notes,
       updated_at: entry.updated_at,
-      prompts: entry.entry_prompts.map { |p| prompt(p) }
+      prompts: entry.entry_prompts.map { |p| prompt(p) },
+      renewals: entry.entry_renewals.map { |r| renewal(r) }
+    }
+  end
+
+  def renewal(row)
+    {
+      id: row.id,
+      name: row.name,
+      every_n_days: row.every_n_days,
+      done: row.done?,
+      completed_at: row.completed_at
     }
   end
 

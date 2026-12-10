@@ -90,6 +90,26 @@ export type Entry = {
   notes: string
   updated_at: string
   prompts: EntryPrompt[]
+  renewals: EntryRenewal[]
+}
+
+// A renewal on one day's page.
+export type EntryRenewal = {
+  id: number
+  name: string
+  every_n_days: number
+  done: boolean
+  completed_at: string | null
+}
+
+// One of the user's renewals (Settings). every_n_days 1 = every day; more =
+// once in every that-many days. `upcoming` lists the next days it's due.
+export type Renewal = {
+  id: number
+  name: string
+  every_n_days: number
+  position: number
+  upcoming: string[]
 }
 
 export type EntrySummary = {

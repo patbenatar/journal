@@ -22,6 +22,12 @@ Rails.application.routes.draw do
 
     resources :connections, only: [ :destroy ]
 
+    # Settings → Renewals, and ticking one off on a day's page.
+    resources :renewals, only: [ :index, :create, :update, :destroy ] do
+      post :reorder, on: :collection
+    end
+    resources :entry_renewals, only: [ :update ]
+
     resources :prompt_templates, only: [ :index, :create, :update, :destroy ] do
       post :reorder, on: :collection
     end

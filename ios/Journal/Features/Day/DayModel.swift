@@ -29,6 +29,13 @@ final class DayModel {
     private(set) var responses: [Int: String] = [:]
     private(set) var bodies: [Int: String] = [:]
     private(set) var notes = ""
+    /// The day's renewals, in order.
+    private(set) var renewals: [EntryRenewal] = []
+    /// Finished renewals are listed too, not just the ones still to do.
+    /// Remembered per device; only the user closes it again.
+    var renewalsExpanded: Bool {
+        didSet { UserDefaults.standard.set(renewalsExpanded, forKey: Self.renewalsExpandedKey) }
+    }
     var active: CardKey?
     /// One at a time, with every card folded back into the pile (its open
     /// card's question was tapped).
@@ -48,8 +55,12 @@ final class DayModel {
     /// cards start on the page, and the height of a stacked card's line.
     @ObservationIgnored var cardsTop: CGFloat?
     @ObservationIgnored var stackedRowHeight: CGFloat = 22
+    /// Renewals whose tick (or undo) hasn't reached the server yet; a reload
+    /// keeps them as they are on screen.
+    @ObservationIgnored private var renewalsSaving: [Int: Int] = [:]
 
     static let showAllKey = "journal.dayView.showAll"
+    static let renewalsExpandedKey = "journal.renewals.expanded"
 
     init(date: DayDate, today: DayDate, client: APIClient, center: SaveCenter?) {
         self.date = date
@@ -57,6 +68,7 @@ final class DayModel {
         self.client = client
         self.center = center
         self.showAll = UserDefaults.standard.bool(forKey: Self.showAllKey)
+        self.renewalsExpanded = UserDefaults.standard.bool(forKey: Self.renewalsExpandedKey)
         if date > today { state = .future }
     }
 
@@ -112,6 +124,10 @@ final class DayModel {
             if saver(bodyKey(p.id))?.isDirty != true { bodies[p.id] = p.body }
         }
         if saver(notesKey)?.isDirty != true { notes = entry.notes }
+        let local = Dictionary(uniqueKeysWithValues: renewals.map { ($0.id, $0) })
+        renewals = (entry.renewals ?? []).map { r in
+            renewalsSaving[r.id] != nil ? (local[r.id] ?? r) : r
+        }
         if active == nil { active = firstUnanswered }
         state = .ready
     }
@@ -216,6 +232,39 @@ final class DayModel {
             try await client.send("POST", "/api/entry_prompts/\(prompt.id)/regenerate", body: EmptyBody())
         } catch {
             replace(prompt.id) { $0 = prompt }
+        }
+    }
+
+    // MARK: Renewals
+
+    var renewalsDone: Int { renewals.filter(\.done).count }
+    var allRenewalsDone: Bool { !renewals.isEmpty && renewals.allSatisfy(\.done) }
+
+    /// The last time a renewal on this page was finished (a past page takes
+    /// its marks from that part of the day).
+    var lastRenewalAt: Date? { renewals.compactMap(\.completedAt).max() }
+
+    /// Ticks a renewal off (or undoes it) at once, then saves; puts it back
+    /// if the save fails.
+    func setRenewal(_ id: Int, done: Bool) {
+        guard let i = renewals.firstIndex(where: { $0.id == id }), renewals[i].done != done else { return }
+        let before = renewals[i]
+        renewals[i].done = done
+        renewals[i].completedAt = done ? Date() : nil
+        renewalsSaving[id, default: 0] += 1
+        Task {
+            defer {
+                renewalsSaving[id, default: 1] -= 1
+                if renewalsSaving[id] == 0 { renewalsSaving[id] = nil }
+            }
+            do {
+                let saved: EntryRenewal = try await client.send("PATCH", "/api/entry_renewals/\(id)", body: ["entry_renewal": ["done": done]])
+                if let j = renewals.firstIndex(where: { $0.id == id }), renewals[j].done == saved.done { renewals[j] = saved }
+            } catch APIError.unauthenticated {
+                onUnauthenticated()
+            } catch {
+                if let j = renewals.firstIndex(where: { $0.id == id }), renewals[j].done == done { renewals[j] = before }
+            }
         }
     }
 

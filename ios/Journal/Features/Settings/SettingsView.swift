@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var disconnecting: Connection?
     @State private var copied: String?
     @FocusState private var focusedTemplate: Int?
+    @FocusState private var focusedRenewal: Int?
 
     static let scheduledTask = "Every morning, use my Journal app: call get_todays_questions, then write one fresh journaling question for each open slot, following that slot's instructions and drawing on what you know about me and what I've been working through lately. Don't repeat recent questions. Save them with submit_todays_questions, then reply with one word: Done."
 
@@ -76,6 +77,7 @@ struct SettingsView: View {
                 }
             }
 
+            renewalsSection(model: model)
             questionWriter(model: model, me: me)
             aboutYou(model: model, me: me)
 
@@ -95,6 +97,11 @@ struct SettingsView: View {
             guard let id else { return }
             focusedTemplate = id
             model.focusTemplate = nil
+        }
+        .onChange(of: model.focusRenewal) { _, id in
+            guard let id else { return }
+            focusedRenewal = id
+            model.focusRenewal = nil
         }
         .overlay {
             if model.failed {
@@ -137,6 +144,68 @@ struct SettingsView: View {
             Text(hint)
         }
         .listRowBackground(Color.surface)
+    }
+
+    // MARK: Renewals
+
+    private func renewalsSection(model: SettingsModel) -> some View {
+        Section {
+            ForEach(model.renewals ?? []) { renewal in
+                renewalRow(model: model, renewal: renewal)
+            }
+            .onDelete { offsets in
+                let doomed = offsets.map { (model.renewals ?? [])[$0] }
+                Task { for r in doomed { await model.removeRenewal(r) } }
+            }
+            .onMove { source, destination in
+                Task { await model.moveRenewals(from: source, to: destination) }
+            }
+            Button("Add a renewal", systemImage: "plus") { Task { await model.addRenewal() } }
+                .accessibilityIdentifier("add-renewal")
+        } header: {
+            Text("Renewals")
+        } footer: {
+            Text("Small things that renew you, to tick off on today's page. Now-and-then ones come once every few days, on a day picked at random.")
+        }
+        .listRowBackground(Color.surface)
+    }
+
+    private func renewalRow(model: SettingsModel, renewal: Renewal) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("For example: Walk outside", text: Binding(get: { renewal.name }, set: { model.setRenewalName(renewal.id, $0) }))
+                .font(.system(size: 17))
+                .foregroundStyle(Color.ink)
+                .focused($focusedRenewal, equals: renewal.id)
+                .accessibilityLabel("Renewal")
+                .accessibilityIdentifier("renewal-name-\(renewal.id)")
+            Picker("How often", selection: Binding(get: { renewal.everyNDays > 1 },
+                                                   set: { occasional in Task { await model.setRenewalEvery(renewal.id, occasional ? 3 : 1) } })) {
+                Text("Every day").tag(false)
+                Text("Now and then").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("renewal-often-\(renewal.id)")
+            if renewal.everyNDays > 1 {
+                Stepper(value: Binding(get: { renewal.everyNDays }, set: { days in Task { await model.setRenewalEvery(renewal.id, days) } }),
+                        in: 2...30) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Once every \(renewal.everyNDays) days").foregroundStyle(Color.ink)
+                        if let next = renewal.upcoming.first.flatMap({ DayDate($0) }) {
+                            Text("Next: \(nextLabel(next))").font(.system(size: 13)).foregroundStyle(Color.soft)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("renewal-every-\(renewal.id)")
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func nextLabel(_ day: DayDate) -> String {
+        let today = DayDate(Date())
+        if day == today { return "today" }
+        if day == today.adding(days: 1) { return "tomorrow" }
+        return day.date.formatted(.dateTime.weekday(.wide))
     }
 
     private func questionWriter(model: SettingsModel, me: Me) -> some View {

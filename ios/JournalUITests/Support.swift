@@ -10,7 +10,7 @@ class JournalUITestCase: XCTestCase {
     func launch(_ extra: [String] = [], dark: Bool = false, hour: Double = 9, fresh: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-hour", String(hour)] + extra + (dark ? ["-ui-dark"] : [])
-        if fresh { app.launchArguments += ["-journal.dayView.showAll", "NO"] }
+        if fresh { app.launchArguments += ["-journal.dayView.showAll", "NO", "-journal.renewals.expanded", "NO"] }
         app.launch()
         return app
     }
@@ -48,6 +48,18 @@ class JournalUITestCase: XCTestCase {
         let button = app.buttons[item]
         XCTAssertTrue(button.waitForExistence(timeout: 5))
         button.tap()
+    }
+
+    /// Waits for `element` to go away.
+    func waitForGone(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
+        return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
+    }
+
+    /// Waits for `element`'s accessibility value to become `value`.
+    func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 8) -> Bool {
+        let match = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: element)
+        return XCTWaiter().wait(for: [match], timeout: timeout) == .completed
     }
 
     /// Scrolls until `element` is comfortably on screen.
