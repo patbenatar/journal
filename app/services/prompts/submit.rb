@@ -7,7 +7,8 @@ module Prompts
   class Submit
     MAX_LENGTH = 500
 
-    Result = Data.define(:entry, :placed, :ignored)
+    # slot_numbers maps each placed prompt's id to its 1-based open slot.
+    Result = Data.define(:entry, :placed, :ignored, :slot_numbers)
 
     def self.call(user:, questions:)
       new(user, questions).call
@@ -22,15 +23,17 @@ module Prompts
       entry = Entries::Open.call(user: @user, date: @user.today)
       slots = self.class.open_slots(entry)
       placed = []
+      numbers = {}
       EntryPrompt.transaction do
-        slots.zip(@questions).each do |slot, question|
+        slots.zip(@questions).each_with_index do |(slot, question), i|
           next unless question
 
           slot.update!(body: question, status: "ready", source: "chatgpt")
           placed << slot
+          numbers[slot.id] = i + 1
         end
       end
-      Result.new(entry: entry, placed: placed, ignored: @questions.drop(slots.size))
+      Result.new(entry: entry, placed: placed, ignored: @questions.drop(slots.size), slot_numbers: numbers)
     end
 
     def self.open_slots(entry)

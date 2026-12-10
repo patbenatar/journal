@@ -5,6 +5,7 @@ module Oauth
     rate_limit to: 60, within: 1.minute
 
     before_action { response.headers["Cache-Control"] = "no-store" }
+    around_action :record_event, only: :create
 
     def create
       case params[:grant_type]
@@ -38,16 +39,19 @@ module Oauth
       claimed = OauthAuthorizationCode.where(id: code.id, used_at: nil).update_all(used_at: Time.current)
       return oauth_error("invalid_grant", "code already used") if claimed.zero?
 
-      _, body = OauthToken.issue!(user: code.user, oauth_client: code.oauth_client, scope: code.scope)
+      @token, body = OauthToken.issue!(user: code.user, oauth_client: code.oauth_client, scope: code.scope)
       render json: body
     end
 
     def refresh
-      token = OauthToken.find_for_refresh(params[:refresh_token])
-      return oauth_error("invalid_grant", "unknown or expired refresh token") unless token
-      return oauth_error("invalid_grant", "client mismatch") unless token.oauth_client.client_id == client_id
+      @token = OauthToken.find_for_refresh(params[:refresh_token])
+      unless @token
+        @refusal = OauthToken.refresh_refusal_reason(params[:refresh_token])
+        return oauth_error("invalid_grant", "unknown or expired refresh token")
+      end
+      return oauth_error("invalid_grant", "client mismatch") unless @token.oauth_client.client_id == client_id
 
-      render json: token.rotate!
+      render json: @token.rotate!
     end
 
     # Public clients send client_id in the body; tolerate HTTP Basic too.
@@ -58,7 +62,21 @@ module Oauth
       CGI.unescape(user.to_s)
     end
 
+    # One ConnectorEvent per token request: which grant, whether it worked,
+    # and why not. Never the codes or tokens themselves.
+    def record_event
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      yield
+    ensure
+      outcome = response.successful? ? "ok" : (@oauth_error || "error")
+      ConnectorEvent.record(kind: "oauth", name: params[:grant_type].to_s.first(40), outcome: outcome,
+                            user: @token&.user, oauth_token_id: @token&.id,
+                            duration_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round,
+                            reason: @refusal || @oauth_error_description, client: client_id.to_s.first(120).presence)
+    end
+
     def oauth_error(error, description = nil)
+      @oauth_error, @oauth_error_description = error, description
       render json: { error: error, error_description: description }.compact, status: :bad_request
     end
   end

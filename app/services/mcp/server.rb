@@ -21,14 +21,42 @@ module Mcp
       {
         name: "get_todays_questions",
         title: "Get today's journal questions",
-        description: "Returns today's open fresh-question slots in the user's private journal, each with the user's instructions for what that question should explore, plus the questions they already get every day and the fresh questions from recent days (don't repeat those). Call this before submit_todays_questions.",
+        description: "Returns today's open fresh-question slots in the user's private journal, each with the user's instructions for what that question should explore, plus the questions they already get every day and the fresh questions from recent days (don't repeat those). Call this before submit_todays_questions. It also shows whether today's questions were already submitted: a slot whose written_by is \"chatgpt\" holds a question you submitted, so call it again to check a submission whose reply you didn't get.",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        outputSchema: {
+          type: "object",
+          properties: {
+            date: { type: "string", format: "date" },
+            weekday: { type: "string" },
+            open_slots: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  slot: { type: "integer" },
+                  instructions: { type: "string" },
+                  current_question: { type: "string" },
+                  written_by: { type: "string", enum: %w[chatgpt journal], description: "Who wrote current_question: \"chatgpt\" means a submission already landed." }
+                },
+                required: %w[slot instructions]
+              }
+            },
+            submitted_today: { type: "boolean", description: "True once submit_todays_questions has saved questions for today." },
+            answered_fresh_questions: { type: "integer" },
+            everyday_questions: { type: "array", items: { type: "string" } },
+            recent_fresh_questions: { type: "array", items: { type: "string" } },
+            note: { type: "string" }
+          },
+          required: %w[date open_slots submitted_today]
+        },
         annotations: { readOnlyHint: true, openWorldHint: false }
       },
       {
         name: "submit_todays_questions",
         title: "Submit today's journal questions",
-        description: "Writes today's fresh journaling questions into the user's journal: one question per open slot from get_todays_questions, in the same order. Write each as a single warm, specific question or invitation (at most two sentences, second person), following that slot's instructions and grounded in what you know about the user's life right now, without quoting it back or sounding clinical. Submitting again replaces questions the user hasn't started answering.",
+        description: "Writes today's fresh journaling questions into the user's journal: one question per open slot from get_todays_questions, in the same order. Write each as a single warm, specific question or invitation (at most two sentences, second person), following that slot's instructions and grounded in what you know about the user's life right now, without quoting it back or sounding clinical. " \
+                     "It's safe to retry: it only fills slots the user hasn't started answering, and submitting again replaces your earlier questions rather than adding more. " \
+                     "Success is status \"saved\" with the date and how many were saved; anything else means nothing was saved, and the message says why.",
         inputSchema: {
           type: "object",
           properties: {
@@ -40,6 +68,18 @@ module Mcp
           },
           required: [ "questions" ],
           additionalProperties: false
+        },
+        outputSchema: {
+          type: "object",
+          properties: {
+            status: { type: "string", enum: %w[saved not_saved], description: "\"saved\" means the questions are on today's page." },
+            date: { type: "string", format: "date", description: "The day the questions were saved to." },
+            saved: { type: "integer", description: "How many questions were saved." },
+            slots: { type: "array", items: { type: "integer" }, description: "The slots that were filled." },
+            not_saved: { type: "array", items: { type: "string" }, description: "Questions beyond the open slots, which weren't saved." },
+            message: { type: "string" }
+          },
+          required: %w[status date saved message]
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
       },
@@ -90,10 +130,23 @@ module Mcp
       }
     ].freeze
 
-    class ToolError < StandardError; end
+    # A failure the caller should see. `data` becomes structuredContent.
+    class ToolError < StandardError
+      attr_reader :data
+
+      def initialize(message, data = nil)
+        super(message)
+        @data = data
+      end
+    end
+
+    # What the last request did, for ConnectorEvent: name, outcome and counts
+    # (never content).
+    attr_reader :diagnostics
 
     def initialize(user)
       @user = user
+      @diagnostics = {}
     end
 
     # Returns a JSON-RPC response hash, or nil for notifications.
@@ -101,6 +154,7 @@ module Mcp
       return error_response(nil, -32600, "Invalid Request") unless message.is_a?(Hash) && message["jsonrpc"] == "2.0"
 
       id = message["id"]
+      @diagnostics[:name] = message["method"].to_s.first(40)
       return nil unless message.key?("id") # notification
 
       result = case message["method"]
@@ -128,6 +182,7 @@ module Mcp
 
     def call_tool(params)
       args = params["arguments"].is_a?(Hash) ? params["arguments"] : {}
+      @diagnostics[:name] = params["name"].to_s.first(40)
       data = case params["name"]
       when "get_todays_questions" then todays_questions
       when "submit_todays_questions" then submit(args)
@@ -136,26 +191,41 @@ module Mcp
       when "search_journal" then search(args)
       else raise ToolError, "Unknown tool: #{params['name']}"
       end
-      Rails.logger.info("[mcp] user=#{@user.id} tool=#{params['name']}")
+      @diagnostics[:outcome] = "ok"
       { content: [ { type: "text", text: JSON.pretty_generate(data) } ], structuredContent: data }
     rescue ToolError => e
-      { content: [ { type: "text", text: e.message } ], isError: true }
+      @diagnostics.merge!(outcome: "tool_error", reason: e.message.first(120))
+      tool_error(e.message, e.data)
+    rescue StandardError => e
+      # Writes run in a transaction, so a failure here changed nothing.
+      Rails.logger.error("[mcp] #{params['name']} failed: #{e.class}: #{e.message.truncate(200)}")
+      @diagnostics.merge!(outcome: "error", failure: e.class.name)
+      tool_error("Journal had a server error and didn't finish this. Nothing was changed; it's safe to try again.",
+                 params["name"] == "submit_todays_questions" ? { status: "not_saved", date: @user.today.iso8601, saved: 0, message: "Nothing was saved because of a server error; it's safe to try again." } : nil)
+    end
+
+    def tool_error(message, data)
+      { content: [ { type: "text", text: data ? JSON.pretty_generate(data) : message } ], structuredContent: data, isError: true }.compact
     end
 
     def todays_questions
       entry = Entries::Open.call(user: @user, date: @user.today)
       prompts = entry.entry_prompts.order(:position, :id).to_a
       slots = Prompts::Submit.open_slots(entry)
+      @diagnostics[:open_slots] = slots.size
       {
         date: entry.date.iso8601,
         weekday: entry.date.strftime("%A"),
         open_slots: slots.each_with_index.map do |slot, i|
+          written = slot.ready? && slot.body.present?
           {
             slot: i + 1,
             instructions: slot.instructions.presence || "A thoughtful reflective question.",
-            current_question: slot.ready? && slot.body.present? ? slot.body : nil
+            current_question: written ? slot.body : nil,
+            written_by: written ? (slot.from_chatgpt? ? "chatgpt" : "journal") : nil
           }.compact
         end,
+        submitted_today: prompts.any? { |p| p.random? && p.ready? && p.from_chatgpt? },
         answered_fresh_questions: prompts.count { |p| p.random? && p.answered? },
         everyday_questions: prompts.select(&:fixed?).map(&:body),
         recent_fresh_questions: recent_questions(entry.date),
@@ -168,11 +238,20 @@ module Mcp
       raise ToolError, "questions must be a non-empty array of strings" unless questions.is_a?(Array) && questions.any? && questions.all?(String)
 
       result = Prompts::Submit.call(user: @user, questions: questions)
-      raise ToolError, "There are no open fresh-question slots today; nothing was saved." if result.placed.empty? && result.ignored.any?
+      @diagnostics.merge!(submitted: questions.size, saved: result.placed.size, ignored: result.ignored.size)
+      if result.placed.empty?
+        message = if result.ignored.any?
+          "Nothing was saved: there are no open fresh-question slots today (the user has started answering them all)."
+        else
+          "Nothing was saved: every question was empty."
+        end
+        raise ToolError.new(message, { status: "not_saved", date: result.entry.date.iso8601, saved: 0, message: message })
+      end
 
       saved = result.placed.size
-      data = { date: result.entry.date.iso8601, saved: saved,
-               message: "Saved #{saved} #{'question'.pluralize(saved)} to today's page." }
+      data = { status: "saved", date: result.entry.date.iso8601, saved: saved,
+               slots: result.placed.map { |p| result.slot_numbers.fetch(p.id) },
+               message: "Saved #{saved} #{'question'.pluralize(saved)} to today's page (#{result.entry.date.strftime('%A, %B %-d')})." }
       if result.ignored.any?
         data[:not_saved] = result.ignored
         data[:message] += " #{result.ignored.size} more didn't fit the open slots and weren't saved."

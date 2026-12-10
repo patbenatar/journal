@@ -122,6 +122,10 @@ keep the `js` service running or `npm run build`).
   (`Entries::Open`, `Prompts::Submit`). Only the reading tools
   (`list_journal_pages`, `read_journal_pages`, `search_journal`) return the
   user's writing, and only their own.
+  Every token request and MCP call is recorded as a `ConnectorEvent` (kept 90
+  days, outcomes and counts only, never writing, questions, location or
+  credentials); `origin` tells a scheduled ChatGPT run ("unattended") from one
+  on a device. Tool arguments and `_meta` are filtered out of request logs.
   Tests: `test/integration/oauth_mcp_test.rb`.
 - **The native iOS app (`ios/`) uses the same JSON API** with a per-device
   bearer token (`POST /api/session` → `ApiToken`, only a digest stored;

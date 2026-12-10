@@ -4,5 +4,10 @@
 # Use this to limit dissemination of sensitive information.
 # See the ActiveSupport::ParameterFilter documentation for supported notations and behaviors.
 Rails.application.config.filter_parameters += [
-  :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc
+  :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
+  # OAuth authorization codes and PKCE verifiers are credentials too.
+  :code, :verifier,
+  # MCP tool calls: arguments carry the questions ChatGPT writes and search
+  # terms; _meta carries the user's location. ConnectorEvent logs what's needed.
+  :arguments, :_meta
 ]

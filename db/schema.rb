@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -23,6 +23,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_000001) do
     t.datetime "updated_at", null: false
     t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
     t.index ["user_id"], name: "index_api_tokens_on_user_id"
+  end
+
+  create_table "connector_events", force: :cascade do |t|
+    t.bigint "user_id"
+    t.bigint "oauth_token_id"
+    t.string "kind", null: false
+    t.string "name", default: "", null: false
+    t.string "outcome", null: false
+    t.integer "duration_ms"
+    t.jsonb "detail", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "index_connector_events_on_created_at"
+    t.index ["oauth_token_id"], name: "index_connector_events_on_oauth_token_id"
+    t.index ["user_id"], name: "index_connector_events_on_user_id"
   end
 
   create_table "entries", force: :cascade do |t|
@@ -278,6 +292,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_000001) do
   end
 
   add_foreign_key "api_tokens", "users"
+  add_foreign_key "connector_events", "users", on_delete: :cascade
   add_foreign_key "entries", "users", on_delete: :cascade
   add_foreign_key "entry_prompts", "entries", on_delete: :cascade
   add_foreign_key "entry_prompts", "prompt_templates", on_delete: :nullify

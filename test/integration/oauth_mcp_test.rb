@@ -72,6 +72,7 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
     get "/.well-known/oauth-authorization-server"
     meta = response.parsed_body
     assert_equal [ "S256" ], meta["code_challenge_methods_supported"]
+    assert_includes meta["scopes_supported"], "offline_access"
     assert meta["client_id_metadata_document_supported"]
   end
 
@@ -257,5 +258,123 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
     assert_empty call(token, "list_journal_pages")["structuredContent"]["pages"]
     assert_empty call(token, "search_journal", { "query" => "river" })["structuredContent"]["matches"]
     assert_empty call(token, "read_journal_pages", { "from" => (@user.today - 5).iso8601, "to" => @user.today.iso8601 })["structuredContent"]["pages"]
+  end
+
+  def rpc_with_meta(token, name, arguments, user_agent:)
+    meta = { "openai/userAgent" => user_agent, "openai/session" => "v1/session-abc",
+             "openai/subject" => "v1/subject-xyz", "openai/userLocation" => { "city" => "Springfield" } }
+    rpc(token, "tools/call", name: name, arguments: arguments, _meta: meta)["result"]
+  end
+
+  test "a submission says unambiguously what was saved, and is safe to repeat" do
+    token = connect!["access_token"]
+    @user.prompt_templates.create!(kind: "random", body: "About rest")
+
+    before = call(token, "get_todays_questions")["structuredContent"]
+    assert_equal false, before["submitted_today"]
+    assert_equal 2, before["open_slots"].size
+
+    saved = call(token, "submit_todays_questions", questions: [ "One?", "Two?" ])
+    assert_not saved["isError"]
+    data = saved["structuredContent"]
+    assert_equal [ "saved", @user.today.iso8601, 2, [ 1, 2 ] ], data.values_at("status", "date", "saved", "slots")
+    assert_equal data, JSON.parse(saved["content"].first["text"])
+
+    # A run that lost the reply can check what landed.
+    after = call(token, "get_todays_questions")["structuredContent"]
+    assert after["submitted_today"]
+    assert_equal [ %w[One? chatgpt], %w[Two? chatgpt] ], after["open_slots"].map { |s| s.values_at("current_question", "written_by") }
+
+    # Retrying replaces; an answered question is never touched.
+    page = @user.entries.find_by!(date: @user.today)
+    first = page.entry_prompts.random.order(:position).first
+    first.update!(response: "My answer")
+    again = call(token, "submit_todays_questions", questions: [ "Retry one?", "Retry two?" ])["structuredContent"]
+    assert_equal [ "saved", 1, [ 1 ], [ "Retry two?" ] ], again.values_at("status", "saved", "slots", "not_saved")
+    assert_equal [ "One?", "Retry one?" ], page.entry_prompts.random.order(:position).map(&:body)
+    assert_equal 2, page.entry_prompts.random.count
+
+    page.entry_prompts.random.each { |p| p.update!(response: "Answered") }
+    refused = call(token, "submit_todays_questions", questions: [ "Late?" ])
+    assert refused["isError"]
+    assert_equal [ "not_saved", 0 ], refused["structuredContent"].values_at("status", "saved")
+    assert_equal %w[Answered Answered], page.entry_prompts.random.map(&:response)
+  end
+
+  test "a server error comes back as JSON-RPC, says nothing was saved, and changes nothing" do
+    token = connect!["access_token"]
+    call(token, "get_todays_questions")
+    original = Prompts::Submit.method(:call)
+    Prompts::Submit.define_singleton_method(:call) { |**| raise ActiveRecord::ConnectionTimeoutError, "boom" }
+    result = call(token, "submit_todays_questions", questions: [ "One?" ])
+    assert result["isError"]
+    assert_equal "not_saved", result.dig("structuredContent", "status")
+    assert_includes result["content"].first["text"], "safe to try again"
+    assert_not @user.entries.sole.entry_prompts.random.from_chatgpt.ready.exists?
+    assert_equal [ "error", "ActiveRecord::ConnectionTimeoutError" ], ConnectorEvent.where(kind: "mcp").last.then { |e| [ e.outcome, e.detail["failure"] ] }
+  ensure
+    Prompts::Submit.define_singleton_method(:call, original) if original
+  end
+
+  test "every connector request leaves a trail without content, location or credentials" do
+    tokens = connect!
+    post "/oauth/token", params: { grant_type: "refresh_token", refresh_token: tokens["refresh_token"], client_id: CLIENT_ID }
+    fresh = response.parsed_body["access_token"]
+    post "/oauth/token", params: { grant_type: "refresh_token", refresh_token: tokens["refresh_token"], client_id: CLIENT_ID }
+
+    rpc_with_meta(fresh, "get_todays_questions", {}, user_agent: "")
+    rpc_with_meta(fresh, "submit_todays_questions", { questions: [ "A very private question?" ] }, user_agent: "ChatGPT/1.2026.335 (iOS 27.0.1; iPhone17,1; build 1)")
+    rpc(tokens["access_token"], "ping")
+    rpc("never-issued", "ping")
+
+    events = ConnectorEvent.order(:id).map { |e| [ e.kind, e.name, e.outcome ] }
+    assert_equal [
+      %w[oauth authorization_code ok],
+      %w[oauth refresh_token ok],
+      [ "oauth", "refresh_token", "invalid_grant" ],
+      %w[mcp get_todays_questions ok],
+      %w[mcp submit_todays_questions ok],
+      %w[auth POST unknown_token], # rotated away by the refresh
+      %w[auth POST unknown_token]
+    ], events
+
+    stale = ConnectorEvent.where(kind: "oauth", outcome: "invalid_grant").sole
+    assert_equal "unknown_or_already_rotated", stale.detail["reason"]
+    get_event, submit_event = ConnectorEvent.where(kind: "mcp").order(:id).to_a
+    assert_equal [ "unattended", 1 ], get_event.detail.values_at("origin", "open_slots")
+    assert_equal [ "device", "ChatGPT/1.2026.335 (iOS 27.0.1", 1, 1 ], submit_event.detail.values_at("origin", "app", "submitted", "saved")
+    assert_equal get_event.detail["session"], submit_event.detail["session"]
+    assert_equal @user.oauth_tokens.sole.id, submit_event.oauth_token_id
+
+    stored = ConnectorEvent.all.map { |e| e.attributes.to_json }.join
+    [ "A very private question?", "Springfield", "v1/session-abc", tokens["refresh_token"], fresh ].each do |secret|
+      assert_not_includes stored, secret
+    end
+  end
+
+  test "request logs leave out tool arguments, location and authorization codes" do
+    filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
+    filtered = filter.filter("code" => "abc", "code_verifier" => "v",
+                             "params" => { "arguments" => { "questions" => [ "Private?" ] }, "_meta" => { "openai/userLocation" => { "city" => "X" } } })
+    assert_equal "[FILTERED]", filtered["code"]
+    assert_equal "[FILTERED]", filtered["code_verifier"]
+    assert_equal "[FILTERED]", filtered.dig("params", "arguments")
+    assert_equal "[FILTERED]", filtered.dig("params", "_meta")
+  end
+
+  test "a refused token is recorded with the reason" do
+    token = connect!["access_token"]
+    travel(OauthToken::ACCESS_TTL + 1.minute) { rpc(token, "ping") }
+    @user.oauth_tokens.sole.revoke!
+    rpc(token, "ping")
+    assert_equal %w[access_token_expired revoked_token], ConnectorEvent.where(kind: "auth").order(:id).pluck(:outcome)
+  end
+
+  test "old connector events are pruned" do
+    old = ConnectorEvent.create!(kind: "mcp", outcome: "ok", created_at: 91.days.ago)
+    kept = ConnectorEvent.create!(kind: "mcp", outcome: "ok", created_at: 1.day.ago)
+    ConnectorEvent.prune
+    assert_equal [ kept ], ConnectorEvent.all.to_a
+    assert_not ConnectorEvent.exists?(old.id)
   end
 end

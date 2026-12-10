@@ -29,6 +29,30 @@ class OauthToken < ApplicationRecord
     token if token&.access_expires_at&.future?
   end
 
+  # Why a bearer token was refused, for diagnostics: missing_token,
+  # unknown_token, revoked_token, connection_expired or access_token_expired.
+  def self.refusal_reason(access_token)
+    return "missing_token" if access_token.blank?
+
+    token = find_by(access_digest: digest(access_token))
+    if token.nil? then "unknown_token"
+    elsif token.revoked_at then "revoked_token"
+    elsif token.refresh_expires_at.past? then "connection_expired"
+    else "access_token_expired"
+    end
+  end
+
+  # Why a refresh token was refused (see refusal_reason).
+  def self.refresh_refusal_reason(refresh_token)
+    return "missing_refresh_token" if refresh_token.blank?
+
+    token = find_by(refresh_digest: digest(refresh_token))
+    if token.nil? then "unknown_or_already_rotated"
+    elsif token.revoked_at then "revoked_token"
+    else "connection_expired"
+    end
+  end
+
   def self.find_for_refresh(refresh_token)
     active.find_by(refresh_digest: digest(refresh_token)) if refresh_token.present?
   end
