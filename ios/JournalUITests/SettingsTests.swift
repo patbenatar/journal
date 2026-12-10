@@ -59,8 +59,12 @@ final class SettingsTests: JournalUITestCase {
         add.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new renewal takes the cursor")
         dismissKeyboardTip(app)
-        app.typeText("Drink a glass of water")
-        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
+        let name = el(app, "renewal-name-501")
+        name.typeText("Drink a glass of water")
+        XCTAssertTrue(waitForValue(name, "Drink a glass of water"))
+        // Return puts the keyboard away so the rest of the row can be reached.
+        name.typeText("\n")
+        XCTAssertTrue(waitForGone(app.keyboards.firstMatch))
 
         let often = el(app, "renewal-often-501")
         reveal(often, in: app)
