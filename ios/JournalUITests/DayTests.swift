@@ -159,6 +159,8 @@ final class DayTests: JournalUITestCase {
         XCTAssertTrue(app.buttons["stacked-prompt-1"].waitForExistence(timeout: 5))
         XCTAssertTrue(el(app, "response-2").exists, "the others stay open")
         snap("day-all-open-one-folded")
+        // The folded card can end up under the floating header; bring it back down first.
+        app.swipeDown()
         app.buttons["stacked-prompt-1"].tap()
         XCTAssertTrue(el(app, "response-1").waitForExistence(timeout: 5))
     }
