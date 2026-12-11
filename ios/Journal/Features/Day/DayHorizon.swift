@@ -318,8 +318,8 @@ struct QuestionCircle: View {
     let id: Int
     let done: Bool
     let written: Bool
-    /// 0–1 while a pause counts down; nil shows no ring.
-    var pause: CGFloat? = nil
+    /// When the current pause began (the last keystroke); nil shows no ring.
+    var pauseSince: Date? = nil
 
     @Environment(\.dayPalette) private var palette
     @Environment(\.horizonLook) private var look
@@ -331,12 +331,16 @@ struct QuestionCircle: View {
                 .strokeBorder(written ? look.ink.line : palette.faint, lineWidth: 1.5)
                 .scaleEffect(done ? 0.2 : 1)
                 .opacity(done ? 0 : 1)
-            if let pause, !done {
-                Circle()
-                    .trim(from: 0, to: pause)
-                    .stroke(look.ink.line.opacity(0.75), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 28, height: 28)
+            if let pauseSince, !done {
+                // Redrawn a few times a second rather than as one long
+                // animation, so the app still settles between steps.
+                TimelineView(.periodic(from: pauseSince, by: 0.25)) { context in
+                    Circle()
+                        .trim(from: 0, to: Self.pauseProgress(since: pauseSince, now: context.date))
+                        .stroke(look.ink.line.opacity(0.75), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 28, height: 28)
+                }
             }
             if done && !(flights?.markHidden.contains(.prompt(id)) ?? false) {
                 RenewalMark(period: look.period, ink: look.ink, size: 22)
@@ -349,6 +353,13 @@ struct QuestionCircle: View {
             return CGPoint(x: f.midX, y: f.midY)
         } action: { flights?.boxes[.prompt(id)] = $0 }
         .accessibilityHidden(true)
+    }
+
+    /// The ring stays empty for a beat after the last keystroke, then fills
+    /// until the pause runs out.
+    static func pauseProgress(since: Date, now: Date) -> CGFloat {
+        let lead = PromptCardContent.ringLead, total = PromptCardContent.pauseSeconds
+        return CGFloat(min(max((now.timeIntervalSince(since) - lead) / (total - lead), 0), 1))
     }
 }
 

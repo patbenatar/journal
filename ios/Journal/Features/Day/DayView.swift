@@ -481,8 +481,8 @@ struct PromptCardContent: View {
     @State private var confirmingRemove = false
     @Environment(\.horizonFlights) private var flights
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// How far the current pause has counted towards the answer counting.
-    @State private var pause: CGFloat = 0
+    /// When the current pause began (the last keystroke).
+    @State private var pauseSince: Date?
 
     /// Seconds without typing before an answer with a few words counts, and
     /// how long the ring stays empty after the last keystroke.
@@ -515,7 +515,7 @@ struct PromptCardContent: View {
             }
             HStack(alignment: .top, spacing: 14) {
                 QuestionCircle(id: prompt.id, done: prompt.done, written: model.isAnswered(.prompt(prompt.id)),
-                               pause: waiting && !reduceMotion ? pause : nil)
+                               pauseSince: waiting && !reduceMotion ? pauseSince : nil)
                     .padding(.top, 6)
                 HStack(alignment: .top, spacing: 8) {
                     question
@@ -632,14 +632,8 @@ struct PromptCardContent: View {
 
     private func countPause() async {
         guard waiting else { return }
-        if !reduceMotion {
-            withTransaction(HorizonFlights.still) { pause = 0 }
-            // A beat apart, so the ring really starts again from empty.
-            try? await Task.sleep(for: .milliseconds(50))
-            guard !Task.isCancelled else { return }
-            withAnimation(.linear(duration: Self.pauseSeconds - Self.ringLead).delay(Self.ringLead - 0.05)) { pause = 1 }
-        }
-        try? await Task.sleep(for: .seconds(Self.pauseSeconds - (reduceMotion ? 0 : 0.05)))
+        pauseSince = Date()
+        try? await Task.sleep(for: .seconds(Self.pauseSeconds))
         guard !Task.isCancelled else { return }
         flights?.finishPrompt(prompt.id, model: model, reduceMotion: reduceMotion)
     }
