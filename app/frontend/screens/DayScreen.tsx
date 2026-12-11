@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
-import { api, ApiError, type Entry, type EntryPrompt } from "../lib/api"
+import { api, ApiError, type Entry, type EntryPrompt, type EntryRenewal } from "../lib/api"
 import { monthDay, todayIso, weekday } from "../lib/dates"
 import { navigate } from "../lib/router"
 import { useAutosave } from "../lib/useAutosave"
@@ -8,7 +8,8 @@ import { AutoTextarea } from "../components/AutoTextarea"
 import { CollapseAll, Dots, ExpandAll, Plus, Refresh, Sparkle } from "../components/Icons"
 import { ScreenHeader } from "../components/ScreenHeader"
 import { ActionSheet, type SheetAction } from "../components/Sheet"
-import { Renewals } from "../components/Renewals"
+import { Renewals, renewalKey } from "../components/Renewals"
+import { BOX, DayHorizon, Mark, useHorizon, type HorizonItem } from "../components/Horizon"
 
 type State =
   | { kind: "loading" }
@@ -22,6 +23,21 @@ type View = "focus" | "all"
 const VIEW_KEY = "journal.dayView"
 const NOTES_KEY = "notes"
 const promptKey = (p: EntryPrompt) => `prompt-${p.id}`
+
+// Everything the horizon line counts: each renewal, then each question (the
+// notes card is optional, so it doesn't).
+function horizonItems(entry: Entry): HorizonItem[] {
+  return [
+    ...entry.renewals.map((r) => ({ key: renewalKey(r), done: r.done, completed_at: r.completed_at })),
+    ...entry.prompts.map((p) => ({ key: promptKey(p), done: p.done, completed_at: p.completed_at })),
+  ]
+}
+
+// A question counts as answered once it has a few words and then the writer
+// pauses, folds it, opens another or leaves the page.
+const ANSWER_WORDS = 3
+const PAUSE_MS = 30_000
+const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length
 
 function useDayView(): [View, (v: View) => void] {
   const [view, setView] = useState<View>(() => {
@@ -110,6 +126,12 @@ export function DayScreen({ date }: { date: string }) {
 
   const updatePrompts = (fn: (prompts: EntryPrompt[]) => EntryPrompt[]) =>
     setState((s) => (s.kind === "ready" ? { kind: "ready", entry: { ...s.entry, prompts: fn(s.entry.prompts) } } : s))
+  const updateRenewals = (fn: (renewals: EntryRenewal[]) => EntryRenewal[]) =>
+    setState((s) => (s.kind === "ready" ? { kind: "ready", entry: { ...s.entry, renewals: fn(s.entry.renewals) } } : s))
+  const setPromptDone = (id: number, done: boolean, completedAt?: string | null) =>
+    updatePrompts((ps) =>
+      ps.map((p) => (p.id === id ? { ...p, done, completed_at: done ? (completedAt ?? p.completed_at ?? new Date().toISOString()) : null } : p)),
+    )
 
   const startPage = async () => {
     setState({ kind: "loading" })
@@ -235,8 +257,8 @@ export function DayScreen({ date }: { date: string }) {
         ) : state.kind === "missing" ? (
           <Empty title="You didn't write on this day." body="You can still start a page for it now." action={{ label: "Start a page", onClick: startPage }} />
         ) : (
-          <>
-          <Renewals key={date} initial={state.entry.renewals} isToday={date === today} />
+          <DayHorizon key={date} items={horizonItems(state.entry)} isToday={date === today} hasRenewals={state.entry.renewals.length > 0}>
+          <Renewals renewals={state.entry.renewals} onChange={updateRenewals} />
           <DayCards
             entry={state.entry}
             date={date}
@@ -250,8 +272,9 @@ export function DayScreen({ date }: { date: string }) {
             onActivate={setActiveKey}
             onRemove={removePrompt}
             onRegenerate={regenerate}
+            onDone={setPromptDone}
           />
-          </>
+          </DayHorizon>
         )}
       </div>
     </div>
@@ -262,7 +285,7 @@ type CardMode = "open" | "stacked" | "all"
 
 // Every card stays mounted under one parent (keyed), so moving between open
 // and stacked never drops what's being typed or its pending autosave.
-function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onOpen, onClose, onActivate, onRemove, onRegenerate }: {
+function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onOpen, onClose, onActivate, onRemove, onRegenerate, onDone }: {
   entry: Entry
   date: string
   isToday: boolean
@@ -275,6 +298,7 @@ function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onO
   onActivate: (key: string) => void
   onRemove: (p: EntryPrompt) => void
   onRegenerate: (p: EntryPrompt) => void
+  onDone: (id: number, done: boolean, completedAt?: string | null) => void
 }) {
   const keys = [...entry.prompts.map(promptKey), NOTES_KEY]
   const active = activeKey && keys.includes(activeKey) ? activeKey : keys[0]
@@ -306,6 +330,7 @@ function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onO
               onActivate={() => onActivate(key)}
               onRemove={() => onRemove(p)}
               onRegenerate={() => onRegenerate(p)}
+              onDone={(done, at) => onDone(p.id, done, at)}
             />
           ) : (
             <NotesCard
@@ -331,33 +356,118 @@ function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onO
 // ones below it. The last card of each pile is only as tall as its one line.
 function openCardClass(mode: CardMode) {
   return mode === "open"
-    ? "day-card relative mb-5 px-[22px] pt-6 pb-6 motion-safe:animate-[rise_380ms_ease-out]"
-    : "day-card px-[22px] pt-[22px] pb-5 motion-safe:animate-[settle_400ms_ease-out]"
+    ? "day-card relative mb-5 pr-[22px] pl-5 pt-6 pb-6 motion-safe:animate-[rise_380ms_ease-out]"
+    : "day-card pr-[22px] pl-5 pt-[22px] pb-5 motion-safe:animate-[settle_400ms_ease-out]"
 }
 
-function StackedCard({ cardKey, label, answered, endsPile, alone, onOpen, testId, kind }: {
+function StackedCard({ cardKey, label, lead, status, endsPile, alone, onOpen, testId, kind, done }: {
   cardKey: string
   endsPile?: boolean
   alone?: boolean
   label: string
-  answered: boolean
+  // A question's circle, at the left like a renewal's.
+  lead?: ReactNode
+  status?: string
   onOpen: () => void
   testId: string
   kind?: string
+  done?: boolean
 }) {
   return (
-    <button type="button" onClick={onOpen} className={`day-card-stacked ${alone ? "mb-0! h-auto pb-[18px]" : endsPile ? "mb-5 h-auto pb-[18px]" : ""}`} data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked">
-      <span
-        aria-hidden
-        className={`mt-[7px] size-[9px] shrink-0 rounded-full ${answered ? "bg-sage" : "border-[1.5px] border-faint"}`}
-      />
+    <button type="button" onClick={onOpen} className={`day-card-stacked ${alone ? "mb-0! h-auto pb-[18px]" : endsPile ? "mb-5 h-auto pb-[18px]" : ""}`} data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked" data-done={done || undefined}>
+      {lead && <span className="mt-[2px] shrink-0">{lead}</span>}
       <span className="min-w-0 flex-1 truncate font-serif text-[17px] text-soft">{label}</span>
-      <span className="sr-only">{answered ? "Answered" : "Not answered yet"}</span>
+      {status && <span className="sr-only">{status}</span>}
     </button>
   )
 }
 
-function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, onActivate, onRemove, onRegenerate }: {
+// A question's circle: empty, written in (a few words, not counted yet), or
+// that hour's mark once it counts. While the pause runs, a faint ring fills
+// around it; it restarts with every keystroke.
+function AnswerCircle({ done, written, popping, pausing }: { done: boolean; written: boolean; popping: boolean; pausing: string | null }) {
+  const { period } = useHorizon()
+  return (
+    <span className="rn-box" data-box aria-hidden>
+      {done ? (
+        <span className={popping ? "rn-tok rn-pop" : "rn-tok"}>
+          <Mark period={period} size={BOX} />
+        </span>
+      ) : (
+        <span className={`rn-ring ${written ? "rn-ring-written" : ""}`} />
+      )}
+      {pausing !== null && !done && (
+        <svg key={pausing} className="rn-pause" viewBox="-11 -11 22 22" data-testid="answer-pause">
+          <circle r="10.25" pathLength={1} style={{ animationDuration: `${PAUSE_MS}ms` }} />
+        </svg>
+      )}
+    </span>
+  )
+}
+
+// Decides when a question counts as answered, and sends its mark up to the
+// line when it does (see the rules above ANSWER_WORDS).
+function useAnswerDone({ prompt, response, mode, onDone }: { prompt: EntryPrompt; response: string; mode: CardMode; onDone: (done: boolean, at?: string | null) => void }) {
+  const horizon = useHorizon()
+  const key = promptKey(prompt)
+  const enough = wordCount(response) >= ANSWER_WORDS
+  const live = useRef({ done: prompt.done, response, horizon, onDone })
+  live.current = { done: prompt.done, response, horizon, onDone }
+
+  const finish = useRef((animate: boolean) => {
+    const { done, response, horizon, onDone } = live.current
+    if (done || wordCount(response) < ANSWER_WORDS) return
+    live.current.done = true
+    const box = document.querySelector<HTMLElement>(`[data-card-key="${key}"] [data-box]`)
+    if (animate && box) horizon.send(key, box)
+    onDone(true)
+    api
+      .patch<{ done: boolean; completed_at: string | null }>(`/api/entry_prompts/${prompt.id}`, { entry_prompt: { response, done: true } }, { keepalive: true })
+      .then((saved) => live.current.onDone(saved.done, saved.completed_at))
+      .catch(() => live.current.onDone(false))
+  }).current
+
+  // A pause in the writing.
+  useEffect(() => {
+    if (prompt.done || !enough || mode === "stacked") return
+    const t = window.setTimeout(() => finish(true), PAUSE_MS)
+    return () => window.clearTimeout(t)
+  }, [response, prompt.done, enough, mode, finish])
+
+  // Folding it, or opening another question.
+  const lastMode = useRef(mode)
+  useEffect(() => {
+    if (lastMode.current !== "stacked" && mode === "stacked") finish(true)
+    lastMode.current = mode
+  }, [mode, finish])
+
+  // Leaving the app, or this page.
+  useEffect(() => {
+    const away = () => document.visibilityState === "hidden" && finish(false)
+    const hide = () => finish(false)
+    document.addEventListener("visibilitychange", away)
+    window.addEventListener("pagehide", hide)
+    return () => {
+      document.removeEventListener("visibilitychange", away)
+      window.removeEventListener("pagehide", hide)
+      finish(false)
+    }
+  }, [finish])
+
+  // Erasing the answer takes its mark back off the line.
+  useEffect(() => {
+    if (prompt.done && !response.trim()) {
+      live.current.done = false
+      onDone(false)
+      horizon.undone()
+    }
+  }, [prompt.done, response, onDone, horizon])
+
+  const pausing = !prompt.done && enough && mode !== "stacked" ? response : null
+  return { done: prompt.done, written: enough, popping: horizon.flying.has(key), pausing }
+}
+
+function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, onActivate, onRemove, onRegenerate, onDone }: {
   prompt: EntryPrompt
   mode: CardMode
   endsPile: boolean
@@ -368,11 +478,15 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
   onActivate: () => void
   onRemove: () => void
   onRegenerate: () => void
+  onDone: (done: boolean, at?: string | null) => void
 }) {
   const [response, setResponse] = useState(prompt.response)
   const [body, setBody] = useState(prompt.body)
   const [menuOpen, setMenuOpen] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
+
+  const answer = useAnswerDone({ prompt, response, mode, onDone })
+  const circle = <AnswerCircle {...answer} />
 
   useAutosave(`prompt-${prompt.id}-response`, response, (v, { keepalive }) =>
     api.patch(`/api/entry_prompts/${prompt.id}`, { entry_prompt: { response: v } }, { keepalive }),
@@ -417,15 +531,29 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
         : prompt.status === "failed"
           ? "No question came through this time."
           : (prompt.kind === "custom" ? body : prompt.body) || "Your own question"
-    return <StackedCard cardKey={promptKey(prompt)} endsPile={endsPile} alone={alone} label={label} answered={!!response.trim()} onOpen={onOpen} testId="prompt-card" kind={prompt.kind} />
+    return (
+      <StackedCard
+        cardKey={promptKey(prompt)}
+        endsPile={endsPile}
+        alone={alone}
+        label={label}
+        lead={circle}
+        done={answer.done}
+        status={answer.done ? "Answered" : "Not answered yet"}
+        onOpen={onOpen}
+        testId="prompt-card"
+        kind={prompt.kind}
+      />
+    )
   }
 
   const questionSize = "text-[23px]"
 
   return (
-    <section className={openCardClass(mode)} data-card-key={promptKey(prompt)} data-testid="prompt-card" data-kind={prompt.kind} data-state={mode} onFocusCapture={onActivate}>
-      {note && <p className="mb-2 text-[13px]">{note}</p>}
+    <section className={openCardClass(mode)} data-card-key={promptKey(prompt)} data-testid="prompt-card" data-kind={prompt.kind} data-state={mode} data-done={answer.done || undefined} onFocusCapture={onActivate}>
+      {note && <p className="mb-2 pl-9 text-[13px]">{note}</p>}
       <div className="flex items-start gap-2">
+        <span className="mt-[5px] mr-1.5 shrink-0">{circle}</span>
         <div className="min-w-0 flex-1">
           {waitingForChatgpt ? (
             <div data-testid="prompt-waiting">
@@ -501,12 +629,13 @@ function NotesCard({ date, initial, mode, endsPile, alone, onOpen, onClose, onAc
   useAutosave(`notes-${date}`, notes, (v, { keepalive }) => api.patch(`/api/entries/${date}`, { entry: { notes: v } }, { keepalive }))
 
   if (mode === "stacked") {
-    return <StackedCard cardKey={NOTES_KEY} endsPile={endsPile} alone={alone} label={NOTES_QUESTION} answered={!!notes.trim()} onOpen={onOpen} testId="notes-card" />
+    // No circle (it doesn't count on the line), but its words line up with the questions'.
+    return <StackedCard cardKey={NOTES_KEY} endsPile={endsPile} alone={alone} label={NOTES_QUESTION} lead={<span className="block size-[22px]" />} onOpen={onOpen} testId="notes-card" />
   }
 
   return (
     <section className={openCardClass(mode)} data-card-key={NOTES_KEY} data-testid="notes-card" data-state={mode} onFocusCapture={onActivate}>
-      <h2 className="font-serif text-[23px] leading-snug font-normal text-soft">
+      <h2 className="pl-9 font-serif text-[23px] leading-snug font-normal text-soft">
         <QuestionButton onClose={onClose}>{NOTES_QUESTION}</QuestionButton>
       </h2>
       <AutoTextarea

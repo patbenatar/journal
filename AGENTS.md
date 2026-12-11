@@ -120,11 +120,16 @@ keep the `js` service running or `npm run build`).
   `EntryRenewal` on a page). `every_n_days` 1 = every day; N = once in each
   N-day window on a hashed random day (`Renewals::Schedule`). Today's page
   follows Settings (`Renewals::Sync` on every GET of today; finished ones stay);
-  past pages are snapshots. On the page (`components/Renewals.tsx`) the label and
-  the horizon progress line share one row; a finished renewal's mark (sun at
-  dawn, flower by day, aura at dusk, star at night) glides up to the line, and
-  the hour's finale plays when all are done. The open/closed list is kept per
-  device and never closes by itself.
+  past pages are snapshots.
+- **The day's horizon** (`components/Horizon.tsx`) is one line under the date
+  with a place for every renewal and every question (not the notes card).
+  Finishing one turns its 22px circle into the hour's mark (sun at dawn, flower
+  by day, aura at dusk, star at night), which glides up to the next place; the
+  hour's finale plays when all are done. Renewal rows and question cards share
+  one circle size and left edge. A question counts (`EntryPrompt#completed_at`,
+  sent as `done` with the answer) once it has 3+ words and the writer pauses
+  30 s, folds it, opens another or leaves; erasing the answer clears it.
+  Tapping the line shows finished renewals (kept per device).
 - **The ChatGPT connector** is an MCP server at `/mcp` behind the app's own
   OAuth 2.1 server (`app/controllers/oauth`, `app/services/oauth`,
   `app/services/mcp/server.rb`). MCP tools call the same services as the UI

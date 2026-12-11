@@ -83,6 +83,9 @@ export type EntryPrompt = {
   body: string
   response: string
   position: number
+  // Counts on the day's horizon line (components/Horizon.tsx).
+  done: boolean
+  completed_at: string | null
 }
 
 export type Entry = {

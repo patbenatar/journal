@@ -60,6 +60,33 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_not_equal "Hacked", prompt.body, "template prompts' text can't be edited"
   end
 
+  test "an answer is marked done, keeps its first time, and erasing it undoes it" do
+    entry = Entries::Open.call(user: @user, date: @today)
+    prompt = entry.entry_prompts.first
+
+    patch "/api/entry_prompts/#{prompt.id}", params: { entry_prompt: { done: true } }, as: :json
+    assert_equal false, response.parsed_body["done"], "an empty answer can't be done"
+
+    patch "/api/entry_prompts/#{prompt.id}", params: { entry_prompt: { response: "Tired but okay today", done: true } }, as: :json
+    assert_response :success
+    assert response.parsed_body["done"]
+    first = prompt.reload.completed_at
+    assert first
+
+    get "/api/entries/#{@today.iso8601}", as: :json
+    shown = response.parsed_body["prompts"].find { |p| p["id"] == prompt.id }
+    assert shown["done"]
+    assert shown["completed_at"]
+
+    travel 1.minute do
+      patch "/api/entry_prompts/#{prompt.id}", params: { entry_prompt: { response: "Tired but okay today, really", done: true } }, as: :json
+    end
+    assert_equal first, prompt.reload.completed_at
+
+    patch "/api/entry_prompts/#{prompt.id}", params: { entry_prompt: { response: "  " } }, as: :json
+    assert_not prompt.reload.done?
+  end
+
   test "ad-hoc prompts can be added, rewritten, and removed" do
     entry = Entries::Open.call(user: @user, date: @today)
     post "/api/entries/#{@today.iso8601}/prompts", params: { entry_prompt: { body: "" } }, as: :json

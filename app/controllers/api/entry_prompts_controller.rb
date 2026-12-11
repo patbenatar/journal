@@ -8,12 +8,16 @@ module Api
     end
 
     # Responses can be edited on any prompt; the prompt text itself only on
-    # ones the user wrote.
+    # ones the user wrote. `done` says the answer now counts on the day's line.
     def update
       prompt = find_prompt
-      permitted = prompt.custom? ? [ :response, :body ] : [ :response ]
-      prompt.update!(params.expect(entry_prompt: permitted))
-      render json: { id: prompt.id, updated_at: prompt.updated_at }
+      permitted = prompt.custom? ? [ :response, :body, :done ] : [ :response, :done ]
+      attrs = params.expect(entry_prompt: permitted)
+      done = attrs.delete(:done)
+      prompt.assign_attributes(attrs)
+      prompt.mark_done(ActiveModel::Type::Boolean.new.cast(done)) unless done.nil?
+      prompt.save!
+      render json: { id: prompt.id, updated_at: prompt.updated_at, done: prompt.done?, completed_at: prompt.completed_at }
     end
 
     def destroy

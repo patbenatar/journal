@@ -12,9 +12,21 @@ class EntryPrompt < ApplicationRecord
   validates :response, length: { maximum: 100_000 }
 
   before_create :place_last
+  # Erasing the answer takes it back off the day's line.
+  before_save -> { self.completed_at = nil }, if: -> { will_save_change_to_response? && !answered? }
 
   def answered?
     response.strip.present?
+  end
+
+  def done?
+    completed_at.present?
+  end
+
+  # The page reports when an answer counts (see components/Horizon.tsx). Only
+  # an answered question can be done; the first time it was done is kept.
+  def mark_done(done)
+    self.completed_at = done && answered? ? (completed_at || Time.current) : nil
   end
 
   private

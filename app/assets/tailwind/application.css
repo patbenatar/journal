@@ -178,7 +178,8 @@
 }
 
 /* ------------------------------------------------------------------------
-   Daily renewals (components/Renewals.tsx). Each part of the day has its own
+   The day's horizon line (components/Horizon.tsx), with the renewals and
+   questions that send marks up to it. Each part of the day has its own
    mark: --mk-1/2/3 are its colours, --mk-line the lit horizon line.
    ------------------------------------------------------------------------ */
 .rn[data-period="dawn"] { --mk-1: #f0a07a; --mk-2: #ffe2c4; --mk-3: #de8a68; --mk-line: #e2906c; --mk-glow: rgb(236 150 110 / 0.55); }
@@ -192,10 +193,12 @@
   .rn[data-period="night"] { --mk-1: #f4f6ff; --mk-2: #eef1fa; --mk-line: #c9d4f6; --mk-glow: rgb(190 205 255 / 0.8); }
 }
 
-.rn-head { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 40px; padding-right: 4px; font-size: 14px; color: var(--soft); cursor: pointer; }
-.rn-head svg { transition: transform 300ms ease; }
-.rn-head[aria-expanded="true"] svg { transform: rotate(180deg); }
-.rn-hz { position: relative; flex: 1; min-width: 0; height: 40px; }
+.hz-line { position: relative; display: block; width: 100%; height: 40px; margin: 2px 0 6px; }
+button.hz-line { cursor: pointer; }
+.hz-caret { position: absolute; left: 0; top: 50%; margin-top: -6px; color: var(--soft); transition: transform 300ms ease; }
+.hz-line[aria-expanded="true"] .hz-caret { transform: rotate(180deg); }
+.rn-hz { position: absolute; inset: 0; }
+.hz-caret + .rn-hz { left: 22px; }
 .rn-track { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: color-mix(in srgb, var(--mk-line) 40%, transparent); }
 .rn-lit { position: absolute; left: 0; top: -0.5px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--mk-line) 18%, var(--mk-line)); box-shadow: 0 0 8px var(--mk-glow); transition: width 600ms cubic-bezier(.3, .7, .2, 1); }
 .rn-sweep { position: absolute; top: calc(50% - 3px); height: 7px; width: 60px; margin-left: -30px; border-radius: 4px; background: radial-gradient(closest-side, #fff, transparent); opacity: 0; pointer-events: none; }
@@ -209,12 +212,18 @@
 .rn-fin .fin-clip { position: absolute; overflow: hidden; }
 .rn-fin .fin-rise { position: absolute; width: 0; height: 0; }
 .rn-fin svg { position: absolute; overflow: visible; filter: drop-shadow(0 0 9px var(--mk-glow)); }
-.rn-list { display: flex; flex-direction: column; }
+.rn-list { display: flex; flex-direction: column; margin-bottom: 14px; padding-left: 8px; }
+/* The renewals' circles share a left edge with the question cards' (cards reach into the gutter). */
+@media (min-width: 48rem) { .rn-list { padding-left: 4px; } }
 .rn-row { display: flex; align-items: center; gap: 14px; width: 100%; height: 42px; overflow: hidden; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; transition: height 450ms cubic-bezier(.3, .7, .2, 1), opacity 300ms; }
 .rn-row[data-done] { color: var(--soft); }
 .rn-row.rn-leaving { height: 0; opacity: 0; }
 .rn-box { position: relative; width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
-.rn-ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--faint); }
+.rn-ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--faint); transition: border-color 300ms; }
+.rn-ring-written { border-color: color-mix(in srgb, var(--mk-line) 75%, transparent); }
+/* The pause before a question counts: waits a beat, then fills around the circle. */
+.rn-pause { position: absolute; inset: 0; width: 22px; height: 22px; overflow: visible; transform: rotate(-90deg); pointer-events: none; }
+.rn-pause circle { fill: none; stroke: var(--mk-line); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .8; animation: rn-pause linear forwards; }
 .rn-pop { animation: rn-pop 420ms cubic-bezier(.3, 1.6, .5, 1) both; }
 .rn-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rn-occ { display: inline-block; width: 10px; height: 10px; margin-left: 7px; color: var(--mk-line); }
@@ -223,9 +232,11 @@
 
 @keyframes rn-pop { 0% { transform: scale(0) rotate(-40deg) } 70% { transform: scale(1.3) rotate(8deg) } 100% { transform: none } }
 @keyframes rn-land { 0% { transform: scale(.4) } 60% { transform: scale(1.35) } 100% { transform: none } }
+@keyframes rn-pause { 0%, 5% { stroke-dashoffset: 1 } 100% { stroke-dashoffset: 0 } }
 @keyframes rn-ripple { from { transform: scale(.6); opacity: .9 } to { transform: scale(2.4); opacity: 0 } }
 @media (prefers-reduced-motion: reduce) {
   .rn-pop, .rn-land, .rn-ripple { animation: none; }
   .rn-ripple { display: none; }
-  .rn-row, .rn-lit, .rn-head svg { transition: none; }
+  .rn-row, .rn-lit, .hz-caret { transition: none; }
+  .rn-pause { display: none; }
 }

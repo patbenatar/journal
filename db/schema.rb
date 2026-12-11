@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_11_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -60,10 +60,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_000001) do
     t.integer "position", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "completed_at"
     t.index ["entry_id"], name: "index_entry_prompts_on_entry_id"
     t.index ["prompt_template_id"], name: "index_entry_prompts_on_prompt_template_id"
-    t.check_constraint "kind::text = ANY (ARRAY['fixed'::character varying::text, 'random'::character varying::text, 'custom'::character varying::text])", name: "entry_prompts_kind_check"
-    t.check_constraint "status::text = ANY (ARRAY['ready'::character varying::text, 'pending'::character varying::text, 'failed'::character varying::text])", name: "entry_prompts_status_check"
+    t.check_constraint "kind::text = ANY (ARRAY['fixed'::character varying, 'random'::character varying, 'custom'::character varying]::text[])", name: "entry_prompts_kind_check"
+    t.check_constraint "status::text = ANY (ARRAY['ready'::character varying, 'pending'::character varying, 'failed'::character varying]::text[])", name: "entry_prompts_status_check"
   end
 
   create_table "entry_renewals", force: :cascade do |t|
@@ -135,7 +136,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_11_000001) do
     t.datetime "updated_at", null: false
     t.index ["user_id", "kind", "position"], name: "index_prompt_templates_on_user_id_and_kind_and_position"
     t.index ["user_id"], name: "index_prompt_templates_on_user_id"
-    t.check_constraint "kind::text = ANY (ARRAY['fixed'::character varying::text, 'random'::character varying::text])", name: "prompt_templates_kind_check"
+    t.check_constraint "kind::text = ANY (ARRAY['fixed'::character varying, 'random'::character varying]::text[])", name: "prompt_templates_kind_check"
   end
 
   create_table "renewals", force: :cascade do |t|
