@@ -280,16 +280,22 @@ final class DayModel {
 
     /// The finished ones, in the order they were finished.
     var doneInOrder: [HorizonKey] {
-        Self.completionOrder(renewals.map { (HorizonKey.renewal($0.id), $0.completedAt) } + prompts.map { (HorizonKey.prompt($0.id), $0.completedAt) })
+        var items: [(HorizonKey, Date?)] = []
+        for r in renewals { items.append((HorizonKey.renewal(r.id), r.completedAt)) }
+        for p in prompts { items.append((HorizonKey.prompt(p.id), p.completedAt)) }
+        return Self.completionOrder(items)
     }
 
     /// Finished items by when they were finished (unfinished ones left out);
     /// ties keep the page's order.
     static func completionOrder(_ items: [(HorizonKey, Date?)]) -> [HorizonKey] {
-        items.enumerated()
-            .compactMap { i, item in item.1.map { (i, item.0, $0) } }
-            .sorted { $0.2 == $1.2 ? $0.0 < $1.0 : $0.2 < $1.2 }
-            .map { $0.1 }
+        struct Finished { let index: Int; let key: HorizonKey; let at: Date }
+        var finished: [Finished] = []
+        for (index, item) in items.enumerated() {
+            if let at = item.1 { finished.append(Finished(index: index, key: item.0, at: at)) }
+        }
+        finished.sort { a, b in a.at == b.at ? a.index < b.index : a.at < b.at }
+        return finished.map(\.key)
     }
 
     /// The last time anything on this page was finished (a past page takes
