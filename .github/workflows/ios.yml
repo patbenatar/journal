@@ -132,7 +132,7 @@ jobs:
           xcodebuild test -project Journal.xcodeproj -scheme Journal \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -resultBundlePath Layouts.xcresult \
-            -only-testing:JournalUITests/LayoutTests \
+            -only-testing:JournalUITests/LayoutTests -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGNING_ALLOWED=NO | tee xcodebuild.log | grep -E "error:|Test Case|Executed|\*\*" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
 

@@ -100,7 +100,7 @@ struct DayView: View {
             // Measured without the keyboard, so the room doesn't shrink as it rises.
             if new > viewportHeight { viewportHeight = new }
         }
-        .background(alignment: .top) { HorizonView(scroll: scroll, followsDay: true).ignoresSafeArea(edges: .top) }
+        .background(alignment: .top) { HorizonView(scroll: scroll, followsDay: true).ignoresSafeArea(edges: [.top, .horizontal]) }
         .background(palette.base.ignoresSafeArea())
         .environment(\.dayPalette, palette)
         .environment(\.horizonLook, look)

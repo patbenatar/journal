@@ -37,12 +37,12 @@ final class LayoutTests: JournalUITestCase {
             line.tap()
         }
 
-        let card = app.buttons["stacked-prompt-2"]
+        let card = app.buttons["stacked-prompt-3"]
         if card.waitForExistence(timeout: 5) {
             card.tap()
             dismissKeyboardTip(app)
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-            el(app, "response-2").typeText("Writing with the keyboard up.")
+            el(app, "response-3").typeText("Writing with the keyboard up.")
             shot("4-writing")
         }
     }
