@@ -45,7 +45,7 @@ struct PastDaysView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .readableColumn()
+        .readableColumn(minimum: 20)
         .scrollContentBackground(.hidden)
         .background(Color.base.ignoresSafeArea())
         .navigationTitle("Past days")
