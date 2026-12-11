@@ -387,7 +387,7 @@ private struct DayCard: View {
                 // covers, so its visible strip matches the last card's.
                 StackedRow(label: label, answered: model.isAnswered(key), prompt: prompt)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.stackedRowHeight = $0 }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 22)
                     .padding(.top, 18)
                     .padding(.bottom, 18 + (endsPile ? 0 : DayCards.tuck))
                     .transition(.opacity.animation(.easeOut(duration: 0.15)))
@@ -401,11 +401,9 @@ private struct DayCard: View {
                         NotesCardContent(model: model, mode: mode, focus: focus)
                     }
                 }
-                // 20pt in on the left, like a tucked card, so the question's
-                // circle stays put as the card opens (and lines up with the
-                // renewals' circles).
-                .padding(.leading, 20)
-                .padding(.trailing, 22)
+                // No circle on an open card, so the question and the answer
+                // share one edge.
+                .padding(.horizontal, 22)
                 .padding(.top, mode == .open ? 24 : 22)
                 .padding(.bottom, mode == .open ? 24 : 20)
                 .transition(.opacity.animation(.easeIn(duration: 0.22).delay(0.08)))
@@ -444,9 +442,9 @@ private struct DayCard: View {
     }
 }
 
-/// A tucked card's one line. A question's starts with its circle, which
-/// becomes that part of the day's mark once the answer counts; the notes
-/// card has none.
+/// A tucked card's one line, after a small circle. A question's becomes
+/// that part of the day's mark once the answer counts; the notes card's
+/// (not on the line) just fills once something's written.
 private struct StackedRow: View {
     @Environment(\.dayPalette) private var palette
     let label: String
@@ -454,10 +452,18 @@ private struct StackedRow: View {
     let prompt: EntryPrompt?
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            if let prompt {
-                QuestionCircle(id: prompt.id, done: prompt.done, written: answered)
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Group {
+                if let prompt {
+                    QuestionCircle(id: prompt.id, done: prompt.done, written: answered)
+                } else {
+                    Circle()
+                        .strokeBorder(answered ? Color.clear : palette.faint, lineWidth: 1.5)
+                        .background(Circle().fill(answered ? palette.accent : Color.clear))
+                        .frame(width: 9, height: 9)
+                }
             }
+            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             Text(label)
                 .font(.serif(17))
                 .foregroundStyle(palette.soft)
@@ -480,14 +486,9 @@ struct PromptCardContent: View {
     var focus: FocusState<DayFocus?>.Binding
     @State private var confirmingRemove = false
     @Environment(\.horizonFlights) private var flights
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// When the current pause began (the last keystroke).
-    @State private var pauseSince: Date?
 
-    /// Seconds without typing before an answer with a few words counts, and
-    /// how long the ring stays empty after the last keystroke.
+    /// Seconds without typing before an answer with a few words counts.
     static let pauseSeconds: Double = 30
-    static let ringLead: Double = 1.5
 
     /// Has a few words, isn't done yet: a pause will make it count.
     private var waiting: Bool { !prompt.done && model.hasEnoughWords(prompt.id) }
@@ -510,21 +511,15 @@ struct PromptCardContent: View {
             if let note {
                 note
                     .font(.system(size: 13))
-                    .padding(.leading, 36)
                     .padding(.bottom, 8)
             }
-            HStack(alignment: .top, spacing: 14) {
-                QuestionCircle(id: prompt.id, done: prompt.done, written: model.isAnswered(.prompt(prompt.id)),
-                               pauseSince: waiting && !reduceMotion ? pauseSince : nil)
-                    .padding(.top, 6)
-                HStack(alignment: .top, spacing: 8) {
-                    question
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        // Your own question's text is editable, so tapping it
-                        // edits rather than folds the card.
-                        .collapsesCard(prompt.kind != .custom || prompt.status != .ready)
-                    options
-                }
+            HStack(alignment: .top, spacing: 8) {
+                question
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Your own question's text is editable, so tapping it
+                    // edits rather than folds the card.
+                    .collapsesCard(prompt.kind != .custom || prompt.status != .ready)
+                options
             }
             if prompt.status == .ready {
                 TextField("Write whatever comes…", text: Binding(get: { model.response(prompt.id) }, set: { model.setResponse(prompt.id, $0) }), axis: .vertical)
@@ -540,7 +535,8 @@ struct PromptCardContent: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // Every keystroke starts the pause again; once it runs out, the
-        // answer counts and its mark glides up to the line.
+        // answer counts and its mark lands on the line (an open card has no
+        // circle to send it from).
         .task(id: model.response(prompt.id)) { await countPause() }
         .confirmationDialog("Remove this question and what you wrote?", isPresented: $confirmingRemove, titleVisibility: .visible) {
             Button(removeLabel, role: .destructive) { Task { await model.remove(prompt) } }
@@ -632,10 +628,9 @@ struct PromptCardContent: View {
 
     private func countPause() async {
         guard waiting else { return }
-        pauseSince = Date()
         try? await Task.sleep(for: .seconds(Self.pauseSeconds))
         guard !Task.isCancelled else { return }
-        flights?.finishPrompt(prompt.id, model: model, reduceMotion: reduceMotion)
+        flights?.finishPrompt(prompt.id, model: model, reduceMotion: true)
     }
 }
 

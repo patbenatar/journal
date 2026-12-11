@@ -53,6 +53,8 @@ final class HorizonFlights {
         let id: HorizonKey
         let from: CGPoint
         let to: CGPoint
+        /// The size of the mark it leaves (a folded question's is smaller).
+        let fromSize: CGFloat
     }
 
     /// Done, with its mark still on the way to the line.
@@ -121,9 +123,11 @@ final class HorizonFlights {
             let from = boxes[key] ?? CGPoint(x: line.minX, y: line.maxY + 21)
             let to = CGPoint(x: line.minX + line.width * HorizonLine.slotX(slot, n), y: line.midY)
             let hide = hideMark()
+            var size: CGFloat = 22
+            if case .prompt = key { size = QuestionCircle.markSize }
             withTransaction(Self.still) {
                 if hide { markHidden.insert(key) }
-                flights.append(Flight(id: key, from: from, to: to))
+                flights.append(Flight(id: key, from: from, to: to, fromSize: size))
             }
             launched()
         }
@@ -176,7 +180,7 @@ final class HorizonFlights {
 }
 
 /// The line itself, under the date. With renewals on the page it's also the
-/// switch that lists the finished ones (a small chevron at its start).
+/// switch that lists the finished ones: tap anywhere on it.
 struct HorizonLine: View {
     @Bindable var model: DayModel
     let flights: HorizonFlights
@@ -201,19 +205,10 @@ struct HorizonLine: View {
     private var finished: Bool { flights.everythingLanded(model) && !flights.finaleHeld }
 
     var body: some View {
-        HStack(spacing: 10) {
-            if togglesRenewals {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(palette.soft)
-                    .rotationEffect(.degrees(model.renewalsExpanded ? 180 : 0))
-                    .frame(width: 12)
-            }
-            track
-                .frame(height: 26)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(DayPage.space)) } action: { flights.line = $0 }
-        }
-        .frame(minHeight: 44)
+        track
+            .frame(height: 26)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(DayPage.space)) } action: { flights.line = $0 }
+            .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(.rect)
         .onTapGesture { if togglesRenewals { toggle() } }
         .accessibilityElement(children: .ignore)
@@ -298,9 +293,9 @@ struct HorizonFlightsLayer: View {
             ForEach(flights.flights) { flight in
                 // A short trail of fading copies follows the mark.
                 ForEach(Array((1...4).reversed()), id: \.self) { ghost in
-                    FlyingMark(period: look.period, ink: look.ink, from: flight.from, to: flight.to, ghost: ghost)
+                    FlyingMark(period: look.period, ink: look.ink, from: flight.from, to: flight.to, fromSize: flight.fromSize, ghost: ghost)
                 }
-                FlyingMark(period: look.period, ink: look.ink, from: flight.from, to: flight.to, ghost: 0) {
+                FlyingMark(period: look.period, ink: look.ink, from: flight.from, to: flight.to, fromSize: flight.fromSize, ghost: 0) {
                     flights.landed(flight.id, model: model)
                 }
             }
@@ -311,15 +306,16 @@ struct HorizonFlightsLayer: View {
     }
 }
 
-/// A question's circle, the same size and place as a renewal's: empty, tinted
-/// once there are words in it, ringed while a pause counts down, then that
-/// part of the day's mark once the answer counts. It stays on the card.
+/// A folded question's small circle: empty, tinted once there are words in
+/// it, then a small copy of that part of the day's mark once the answer
+/// counts. Open cards have none, so the question and answer share one edge.
 struct QuestionCircle: View {
     let id: Int
     let done: Bool
     let written: Bool
-    /// When the current pause began (the last keystroke); nil shows no ring.
-    var pauseSince: Date? = nil
+
+    static let size: CGFloat = 9
+    static let markSize: CGFloat = 15
 
     @Environment(\.dayPalette) private var palette
     @Environment(\.horizonLook) private var look
@@ -331,35 +327,22 @@ struct QuestionCircle: View {
                 .strokeBorder(written ? look.ink.line : palette.faint, lineWidth: 1.5)
                 .scaleEffect(done ? 0.2 : 1)
                 .opacity(done ? 0 : 1)
-            if let pauseSince, !done {
-                // Redrawn a few times a second rather than as one long
-                // animation, so the app still settles between steps.
-                TimelineView(.periodic(from: pauseSince, by: 0.25)) { context in
-                    Circle()
-                        .trim(from: 0, to: Self.pauseProgress(since: pauseSince, now: context.date))
-                        .stroke(look.ink.line.opacity(0.75), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 28, height: 28)
-                }
-            }
             if done && !(flights?.markHidden.contains(.prompt(id)) ?? false) {
-                RenewalMark(period: look.period, ink: look.ink, size: 22)
+                RenewalMark(period: look.period, ink: look.ink, size: Self.markSize)
+                    .fixedSize()
+                    .frame(width: Self.size, height: Self.size)
                     .transition(.modifier(active: MarkPop(t: 0), identity: MarkPop(t: 1)))
             }
         }
-        .frame(width: 22, height: 22)
+        .frame(width: Self.size, height: Self.size)
         .onGeometryChange(for: CGPoint.self) { proxy in
             let f = proxy.frame(in: .named(DayPage.space))
             return CGPoint(x: f.midX, y: f.midY)
         } action: { flights?.boxes[.prompt(id)] = $0 }
+        // Gone when its card opens: a question that counts while open lands
+        // without a flight from a stale spot.
+        .onDisappear { flights?.boxes[.prompt(id)] = nil }
         .accessibilityHidden(true)
-    }
-
-    /// The ring stays empty for a beat after the last keystroke, then fills
-    /// until the pause runs out.
-    static func pauseProgress(since: Date, now: Date) -> CGFloat {
-        let lead = PromptCardContent.ringLead, total = PromptCardContent.pauseSeconds
-        return CGFloat(min(max((now.timeIntervalSince(since) - lead) / (total - lead), 0), 1))
     }
 }
 
@@ -454,6 +437,7 @@ private struct FlyingMark: View {
     let ink: RenewalInk
     let from: CGPoint
     let to: CGPoint
+    let fromSize: CGFloat
     /// 0 is the mark itself; 1–4 are the fading copies behind it.
     let ghost: Int
     var onLanded: () -> Void = {}
@@ -467,7 +451,7 @@ private struct FlyingMark: View {
 
     var body: some View {
         RenewalMark(period: period, ink: ink, size: 18)
-            .modifier(ArcFlight(t: t, from: from, to: to, lift: min(90, 30 + distance * 0.18)))
+            .modifier(ArcFlight(t: t, from: from, to: to, start: fromSize / 18, lift: min(90, 30 + distance * 0.18)))
             .opacity(ghost == 0 ? 1 : 0.5 - Double(ghost) * 0.1)
             .blur(radius: CGFloat(ghost) * 0.4)
             .onAppear {
@@ -487,6 +471,8 @@ private struct ArcFlight: ViewModifier, Animatable {
     var t: CGFloat
     let from: CGPoint
     let to: CGPoint
+    /// Its size at take-off, relative to the line's 18pt marks.
+    let start: CGFloat
     let lift: CGFloat
 
     nonisolated var animatableData: CGFloat {
@@ -499,7 +485,6 @@ private struct ArcFlight: ViewModifier, Animatable {
         let u = 1 - t
         let x = u * u * from.x + 2 * u * t * control.x + t * t * to.x
         let y = u * u * from.y + 2 * u * t * control.y + t * t * to.y
-        let start: CGFloat = 22.0 / 18.0
         let scale = start + (1 - start) * t + sin(t * .pi) * 0.35
         return content
             .scaleEffect(scale)
