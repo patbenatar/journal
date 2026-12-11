@@ -80,9 +80,10 @@ struct RenewalsSection: View {
 
     private var everythingLanded: Bool { model.allRenewalsDone && inFlight.isEmpty }
 
-    /// Where slot `k` of `n` sits along the line (0–1).
+    /// Where slot `k` of `n` sits along the line (0–1). The marks and the
+    /// finale (at 0.92) share the line in equal steps, however many there are.
     static func slotX(_ k: Int, _ n: Int) -> CGFloat {
-        n <= 1 ? 0.04 : 0.04 + CGFloat(k) * (0.76 / CGFloat(n - 1))
+        0.92 * CGFloat(k + 1) / CGFloat(n + 1)
     }
 
     /// How far the lit part of the line reaches: to the last filled slot,
@@ -157,7 +158,7 @@ struct RenewalsSection: View {
             let lit = Self.lit(shownDone, n)
             ZStack(alignment: .topLeading) {
                 Rectangle()
-                    .fill(palette.line)
+                    .fill(ink.line.opacity(0.4))
                     .frame(width: w, height: 1)
                     .position(x: w / 2, y: y)
                 Capsule()

@@ -53,7 +53,8 @@ function useExpanded(): [boolean, (v: boolean) => void] {
 }
 
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
-const slotX = (k: number, n: number) => (n <= 1 ? 4 : 4 + k * (76 / (n - 1)))
+// The marks and the finale (at 92%) share the line in equal steps, however many there are.
+const slotX = (k: number, n: number) => (92 * (k + 1)) / (n + 1)
 const litWidth = (d: number, n: number) => (d === 0 ? 0 : d === n ? 100 : slotX(d - 1, n))
 const FLIGHT_MS = 700
 const BOX = 22

@@ -196,7 +196,7 @@
 .rn-head svg { transition: transform 300ms ease; }
 .rn-head[aria-expanded="true"] svg { transform: rotate(180deg); }
 .rn-hz { position: relative; flex: 1; min-width: 0; height: 40px; }
-.rn-track { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+.rn-track { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: color-mix(in srgb, var(--mk-line) 40%, transparent); }
 .rn-lit { position: absolute; left: 0; top: -0.5px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--mk-line) 18%, var(--mk-line)); box-shadow: 0 0 8px var(--mk-glow); transition: width 600ms cubic-bezier(.3, .7, .2, 1); }
 .rn-sweep { position: absolute; top: calc(50% - 3px); height: 7px; width: 60px; margin-left: -30px; border-radius: 4px; background: radial-gradient(closest-side, #fff, transparent); opacity: 0; pointer-events: none; }
 .rn-slot { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; display: grid; place-items: center; }

@@ -54,7 +54,8 @@ class RenewalsTest < ApplicationSystemTestCase
       assert_equal "true", find("[data-testid=renewals-toggle]")["aria-expanded"]
     end
 
-    entry = user.entries.find_by(date: user.today)
+    # The browser's clock picks the day, so take the page it opened.
+    entry = user.entries.order(:date).last
     assert entry.entry_renewals.reload.all?(&:done?)
 
     # The open list is remembered on this device.

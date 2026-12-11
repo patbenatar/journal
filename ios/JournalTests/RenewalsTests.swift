@@ -17,9 +17,9 @@ import Testing
     }
 
     @Test func slotsSpreadAlongTheLineAndTheLightReachesTheLastFilledOne() {
-        #expect(RenewalsSection.slotX(0, 1) == 0.04)
-        #expect(RenewalsSection.slotX(0, 4) == 0.04)
-        #expect(abs(RenewalsSection.slotX(3, 4) - 0.80) < 0.0001)
+        #expect(abs(RenewalsSection.slotX(0, 1) - 0.46) < 0.0001)
+        #expect(abs(RenewalsSection.slotX(0, 4) - 0.184) < 0.0001)
+        #expect(abs(RenewalsSection.slotX(3, 4) - 0.736) < 0.0001)
         #expect(RenewalsSection.lit(0, 4) == 0)
         #expect(RenewalsSection.lit(2, 4) == RenewalsSection.slotX(1, 4))
         #expect(RenewalsSection.lit(4, 4) == 1)
