@@ -28,15 +28,17 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Notes ("Anything else on your mind?")
 - [x][x] A future day; a past day with no page ("Start a page")
 
-## Renewals
-- [x][x] Today's renewals between the date and the cards, only when there are any
-- [x][x] "Renewals" and the horizon progress line on one row; marks fill the line left to right
+## The day's line and renewals
+- [x][x] One horizon line under the date, no header: a place for every renewal and every question on the page (not the notes); marks fill it in the order things are finished; "N of M done"
+- [x][x] Today's renewals between the line and the cards, only when there are any; their circles share a left edge with the question cards' circles
 - [x][x] Tick one off: the circle becomes the mark for that part of the day (dawn sun, day flower, dusk aura, night star) and glides to the line; the row folds away
   - iOS: a light haptic on each, a success haptic on the finale.
-- [x][x] Tap "Renewals" to show finished ones too (tap one to undo); stays open until tapped again, remembered per device
+- [x][x] Questions: a 22pt circle on the left of each card (tucked and open), tinted once there are words, the hour's mark once the answer counts; the mark stays on the card and a copy glides to the line
+- [x][x] An answer counts with 3+ words and then: 30 s without typing (a faint ring fills the circle after 1.5 s), folding the card or opening another, or leaving the page/app (no animation); erasing it takes it off the line
+- [x][x] Tap the line (chevron at its start) to show finished renewals too (tap one to undo); stays open until tapped again, remembered per device; no renewals, no chevron
 - [x][x] All done: light runs along the line, then that part of the day's finale
-- [x][x] A past page keeps its renewals; its marks follow when the last one was done
-- [x][x] Reduce Motion: no flight, instant states, the finale already there
+- [x][x] A past page keeps its line; its marks follow when the last thing was done
+- [x][x] Reduce Motion: no flight, no pause ring, instant states, the finale already there
 - [x][x] Settings: add, rename (autosaved), remove, reorder; every day, or now and then (once every 2–30 days) with when it's next due
 
 ## Past days

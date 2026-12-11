@@ -1,29 +1,70 @@
 import XCTest
 
-/// Today's renewals: ticking them off onto the horizon line, the full list,
-/// and the finale (fixtures: Walk 41, Stretch 42 already done, Read 43,
-/// Call 44 now and then).
+/// Today's line: renewals and questions finishing onto it, the full list of
+/// renewals, and the finale (fixtures: Walk 41, Stretch 42 already done, Read
+/// 43, Call 44 now and then; question 1 answered, 2 and 3 not: 2 of 7 done).
 final class RenewalsTests: JournalUITestCase {
-    private func line(_ app: XCUIApplication) -> XCUIElement { el(app, "renewals-line") }
+    private func line(_ app: XCUIApplication) -> XCUIElement { el(app, "day-line") }
+
+    /// Writes into an open question, then taps the question to fold its card.
+    private func answerAndFold(_ app: XCUIApplication, _ id: Int, _ text: String) {
+        let response = el(app, "response-\(id)")
+        XCTAssertTrue(response.waitForExistence(timeout: 5))
+        response.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        dismissKeyboardTip(app)
+        response.typeText(text)
+        let landed = expectation(for: NSPredicate(format: "value CONTAINS %@", text.trimmingCharacters(in: .whitespaces)), evaluatedWith: response)
+        XCTAssertEqual(XCTWaiter().wait(for: [landed], timeout: 8), .completed, "the words arrive")
+        el(app, "question-\(id)").tap()
+        XCTAssertTrue(app.buttons["stacked-prompt-\(id)"].waitForExistence(timeout: 5), "the card folds")
+    }
 
     func testFinishingOneSendsItToTheLine() {
         let app = waitForToday(launch())
         let walk = app.buttons["renewal-41"]
         XCTAssertTrue(walk.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["renewal-42"].exists, "finished ones are tucked away")
-        XCTAssertEqual(line(app).label, "1 of 4 renewals done")
+        XCTAssertEqual(line(app).label, "2 of 7 done")
         snap("renewals-day")
 
         walk.tap()
         XCTAssertTrue(waitForGone(walk), "a finished renewal leaves the list")
-        XCTAssertEqual(line(app).label, "2 of 4 renewals done")
+        XCTAssertEqual(line(app).label, "3 of 7 done")
         XCTAssertTrue(app.buttons["renewal-43"].exists)
         snap("renewals-one-more-done")
     }
 
+    func testAnsweringAQuestionSendsItToTheLine() {
+        let app = waitForToday(launch())
+        XCTAssertTrue(line(app).waitForExistence(timeout: 10))
+        XCTAssertEqual(line(app).label, "2 of 7 done")
+
+        // A word or two isn't enough.
+        let response = el(app, "response-2")
+        XCTAssertTrue(response.waitForExistence(timeout: 5))
+        response.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        dismissKeyboardTip(app)
+        response.typeText("Not yet")
+        el(app, "question-2").tap()
+        XCTAssertTrue(app.buttons["stacked-prompt-2"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(line(app).label, "2 of 7 done", "two words don't count")
+
+        // A few words, then folding the card, does.
+        app.buttons["stacked-prompt-2"].tap()
+        answerAndFold(app, 2, " the email to my landlord")
+        XCTAssertTrue(waitForValue(app.buttons["stacked-prompt-2"], "Done"))
+        snap("question-mark-in-flight")
+        sleep(2)
+        XCTAssertEqual(line(app).label, "3 of 7 done")
+        snap("question-on-the-line")
+    }
+
     func testTheFullListStaysOpen() {
         let app = waitForToday(launch())
-        let toggle = app.buttons["renewals-toggle"]
+        let toggle = line(app)
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         toggle.tap()
         let stretch = app.buttons["renewal-42"]
@@ -42,7 +83,7 @@ final class RenewalsTests: JournalUITestCase {
         // Tapping a finished one undoes it; the list still stays open.
         stretch.tap()
         XCTAssertTrue(waitForValue(stretch, "Not done yet"))
-        XCTAssertEqual(line(app).label, "1 of 4 renewals done")
+        XCTAssertEqual(line(app).label, "2 of 7 done")
         walk.tap()
         XCTAssertTrue(waitForValue(walk, "Not done yet"))
         walk.tap()
@@ -64,6 +105,10 @@ final class RenewalsTests: JournalUITestCase {
             row.tap()
             XCTAssertTrue(waitForGone(row))
         }
+        XCTAssertEqual(line(app).value as? String ?? "", "", "the questions are still to come")
+        answerAndFold(app, 2, "The email to my landlord")
+        app.buttons["stacked-prompt-3"].tap()
+        answerAndFold(app, 3, "That they would just stay")
         XCTAssertTrue(waitForValue(line(app), "All done"), "the finale plays once the last mark lands")
         sleep(3)
         snap("renewals-finale-dawn")
@@ -75,7 +120,7 @@ final class RenewalsTests: JournalUITestCase {
             for dark in [false, true] {
                 let app = waitForToday(launch(["-ui-scenario", "renewals-done"], dark: dark, hour: hour))
                 XCTAssertTrue(waitForValue(line(app), "All done"))
-                app.buttons["renewals-toggle"].tap()
+                line(app).tap()
                 XCTAssertTrue(app.buttons["renewal-41"].waitForExistence(timeout: 5))
                 snap("renewals-\(name)-\(dark ? "dark" : "light")")
                 app.terminate()
@@ -85,15 +130,18 @@ final class RenewalsTests: JournalUITestCase {
 
     func testAPastDayKeepsItsRenewals() {
         let app = launch(["-ui-route", "day:\(DayDateHelper.iso(daysAgo: 1))"])
-        XCTAssertTrue(el(app, "renewals-line").waitForExistence(timeout: 15))
-        XCTAssertEqual(line(app).label, "2 of 3 renewals done")
+        XCTAssertTrue(line(app).waitForExistence(timeout: 15))
+        XCTAssertEqual(line(app).label, "4 of 6 done")
         XCTAssertTrue(app.buttons["renewal-143"].exists)
         snap("renewals-past-day")
     }
 
-    func testNoRenewalsNoSection() {
+    func testNoRenewalsStillALineForTheQuestions() {
         let app = waitForToday(launch(["-ui-scenario", "no-renewals"]))
+        XCTAssertTrue(line(app).waitForExistence(timeout: 10))
+        XCTAssertEqual(line(app).label, "1 of 3 done")
         XCTAssertFalse(el(app, "renewals").exists)
+        snap("line-without-renewals")
     }
 }
 

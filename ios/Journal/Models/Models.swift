@@ -45,8 +45,20 @@ struct EntryPrompt: Decodable, Sendable, Equatable, Identifiable {
     var body: String
     var response: String
     var position: Int
+    /// When the answer started to count on the day's horizon line (a few
+    /// words, then a pause, a fold or leaving the page); nil until then, and
+    /// again once the answer is erased. The server's `done` mirrors it.
+    var completedAt: Date?
 
     var waitingForChatGPT: Bool { status == .pending && source == "chatgpt" }
+    var done: Bool { completedAt != nil }
+}
+
+/// What `PATCH /api/entry_prompts/:id` says back when it's told an answer
+/// counts (`done: true`).
+struct PromptSaved: Decodable, Sendable {
+    let done: Bool
+    let completedAt: Date?
 }
 
 struct Entry: Decodable, Sendable, Equatable {

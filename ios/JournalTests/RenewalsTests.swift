@@ -17,12 +17,12 @@ import Testing
     }
 
     @Test func slotsSpreadAlongTheLineAndTheLightReachesTheLastFilledOne() {
-        #expect(abs(RenewalsSection.slotX(0, 1) - 0.46) < 0.0001)
-        #expect(abs(RenewalsSection.slotX(0, 4) - 0.184) < 0.0001)
-        #expect(abs(RenewalsSection.slotX(3, 4) - 0.736) < 0.0001)
-        #expect(RenewalsSection.lit(0, 4) == 0)
-        #expect(RenewalsSection.lit(2, 4) == RenewalsSection.slotX(1, 4))
-        #expect(RenewalsSection.lit(4, 4) == 1)
+        #expect(abs(HorizonLine.slotX(0, 1) - 0.46) < 0.0001)
+        #expect(abs(HorizonLine.slotX(0, 4) - 0.184) < 0.0001)
+        #expect(abs(HorizonLine.slotX(3, 4) - 0.736) < 0.0001)
+        #expect(HorizonLine.lit(0, 4) == 0)
+        #expect(HorizonLine.lit(2, 4) == HorizonLine.slotX(1, 4))
+        #expect(HorizonLine.lit(4, 4) == 1)
     }
 
     @Test func decodesADaysRenewals() async throws {
@@ -93,5 +93,86 @@ private struct SavesFailTransport: APITransport {
         let again = DayModel(date: m.date, today: m.date, client: APIClient(transport: FixtureTransport(), tokenProvider: { "t" }), center: nil)
         #expect(again.renewalsExpanded)
         UserDefaults.standard.removeObject(forKey: DayModel.renewalsExpandedKey)
+    }
+}
+
+@MainActor
+@Suite struct HorizonLineTests {
+    private func model(_ scenario: String? = nil) -> DayModel {
+        let today = DayDate(Date())
+        return DayModel(date: today, today: today, client: APIClient(transport: ScenarioTransport(store: FixtureStore(scenario: scenario)), tokenProvider: { "t" }), center: nil)
+    }
+
+    @Test func aFewWordsAreThree() {
+        #expect(DayModel.words("") == 0)
+        #expect(DayModel.words("  ok \n") == 1)
+        #expect(DayModel.words("tired but okay") == 3)
+        #expect(DayModel.words("tired\nbut\tokay today") == 4)
+        #expect(DayModel.wordsToCount == 3)
+    }
+
+    @Test func finishedItemsGoInTheOrderTheyWereFinished() {
+        let t = Date(timeIntervalSince1970: 1_000)
+        let order = DayModel.completionOrder([
+            (.renewal(1), t.addingTimeInterval(30)),
+            (.prompt(7), nil),
+            (.prompt(8), t),
+            (.renewal(2), t.addingTimeInterval(30)),
+            (.prompt(9), t.addingTimeInterval(10)),
+        ])
+        #expect(order == [.prompt(8), .prompt(9), .renewal(1), .renewal(2)], "by time; ties keep the page's order; unfinished left out")
+    }
+
+    @Test func theLineHoldsEveryRenewalAndQuestion() async {
+        let m = model()
+        await m.load()
+        #expect(m.horizonTotal == 7, "four renewals and three questions; the notes aren't on it")
+        #expect(m.horizonDone == 2, "one renewal and one answered question")
+        #expect(m.doneInOrder.count == 2)
+        #expect(!m.allHorizonDone)
+    }
+
+    @Test func anAnswerCountsOnlyWithAFewWordsAndErasingItUndoesIt() async throws {
+        let m = model()
+        await m.load()
+        #expect(!m.markPromptDone(2), "an empty answer can't count")
+        m.setResponse(2, "just two")
+        #expect(!m.markPromptDone(2))
+        m.setResponse(2, "now three words")
+        #expect(m.markPromptDone(2))
+        #expect(m.isDone(.prompt(2)))
+        #expect(m.horizonDone == 3)
+        #expect(!m.markPromptDone(2), "only once")
+
+        try await Task.sleep(for: .milliseconds(400))
+        m.setResponse(2, "now three words, and more")
+        #expect(m.isDone(.prompt(2)), "writing more never takes it back")
+        m.setResponse(2, "  ")
+        #expect(!m.isDone(.prompt(2)), "erasing it does")
+        #expect(m.horizonDone == 2)
+    }
+
+    @Test func leavingCountsEveryAnswerWithAFewWords() async {
+        let m = model()
+        await m.load()
+        m.setResponse(3, "I hope they would stay")
+        m.finishAnsweredQuietly()
+        #expect(m.isDone(.prompt(3)))
+        #expect(!m.isDone(.prompt(2)), "an empty one doesn't")
+    }
+
+    @Test func everythingDoneFinishesTheDay() async {
+        let m = model("all-done")
+        await m.load()
+        #expect(m.allHorizonDone)
+        #expect(m.lastCompletedAt != nil)
+    }
+}
+
+/// The fixtures for one scenario.
+private struct ScenarioTransport: APITransport {
+    let store: FixtureStore
+    func send(_ request: APIRequest, token: String?) async throws -> (status: Int, body: Data) {
+        await store.respond(to: request)
     }
 }

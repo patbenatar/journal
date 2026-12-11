@@ -7,8 +7,8 @@ import Foundation
 /// Scenarios (`-ui-scenario <name>`): `waiting` (today's fresh question is
 /// waiting for ChatGPT), `pending` (one is being written), `chatgpt` (ChatGPT
 /// writes fresh questions and is connected), `empty` (no past pages),
-/// `renewals-done` (every renewal of today is done), `no-renewals` (none set
-/// up).
+/// `renewals-done` / `all-done` (every renewal and every question of today
+/// is done, so the line's finale shows), `no-renewals` (none set up).
 struct FixtureTransport: APITransport {
     let store = FixtureStore(scenario: UITestLaunch.scenario)
 
@@ -43,14 +43,17 @@ actor FixtureStore {
             "connections": chatgpt ? [["id": 1, "name": "ChatGPT", "connected_at": "2026-12-04T16:44:36.233Z", "last_used_at": "2026-12-06T13:02:11.000Z"]] : [],
             "csrf_token": NSNull(),
         ]
-        let fresh: [String: Any] = switch scenario ?? "" {
-        case "waiting": ["id": 3, "kind": "random", "status": "pending", "source": "chatgpt", "body": "", "response": "", "position": 2]
-        case "pending": ["id": 3, "kind": "random", "status": "pending", "source": "openai", "body": "", "response": "", "position": 2]
-        default: ["id": 3, "kind": "random", "status": "ready", "source": chatgpt ? "chatgpt" : "openai",
-                  "body": "When you imagine letting someone close see you tired and unsure, what do you hope they would do?", "response": "", "position": 2]
-        }
-        let allDone = scenario == "renewals-done"
+        let allDone = scenario == "renewals-done" || scenario == "all-done"
         let earlier = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-2 * 3600))
+        let fresh: [String: Any] = switch scenario ?? "" {
+        case "waiting": ["id": 3, "kind": "random", "status": "pending", "source": "chatgpt", "body": "", "response": "", "position": 2, "done": false, "completed_at": NSNull()]
+        case "pending": ["id": 3, "kind": "random", "status": "pending", "source": "openai", "body": "", "response": "", "position": 2, "done": false, "completed_at": NSNull()]
+        default: ["id": 3, "kind": "random", "status": "ready", "source": chatgpt ? "chatgpt" : "openai",
+                  "body": "When you imagine letting someone close see you tired and unsure, what do you hope they would do?",
+                  "response": allDone ? "That they'd sit with me and not try to fix it." : "", "position": 2,
+                  "done": allDone, "completed_at": allDone ? earlier : NSNull()]
+        }
+        let avoiding = scenario == "long" ? Self.longAnswer : allDone ? "The email to my landlord, again." : ""
         let todays: [[String: Any]] = scenario == "no-renewals" ? [] : [
             ["id": 41, "name": "Walk outside", "every_n_days": 1, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
             ["id": 42, "name": "Stretch for ten minutes", "every_n_days": 1, "done": true, "completed_at": earlier],
@@ -72,9 +75,10 @@ actor FixtureStore {
             "prompts": [
                 ["id": 1, "kind": "fixed", "status": "ready", "source": "template",
                  "body": "What am I feeling today? How does it present in my body?",
-                 "response": "Rested, for once. A little flutter in my chest about tomorrow, but my shoulders are down and my jaw is soft.", "position": 0],
+                 "response": "Rested, for once. A little flutter in my chest about tomorrow, but my shoulders are down and my jaw is soft.", "position": 0,
+                 "done": true, "completed_at": earlier],
                 ["id": 2, "kind": "fixed", "status": "ready", "source": "template", "body": "What am I avoiding today?",
-                 "response": scenario == "long" ? Self.longAnswer : "", "position": 1],
+                 "response": avoiding, "position": 1, "done": !avoiding.isEmpty, "completed_at": avoiding.isEmpty ? NSNull() : earlier],
                 fresh,
             ],
         ]
@@ -124,16 +128,35 @@ actor FixtureStore {
 
         case ("POST", "entries/:date/prompts"):
             nextId += 1
-            let prompt: [String: Any] = ["id": nextId, "kind": "custom", "status": "ready", "source": "user", "body": "", "response": "", "position": 99]
+            let prompt: [String: Any] = ["id": nextId, "kind": "custom", "status": "ready", "source": "user", "body": "", "response": "", "position": 99,
+                                         "done": false, "completed_at": NSNull()]
             today["prompts"] = (today["prompts"] as! [[String: Any]]) + [prompt]
             return json(prompt, status: 201)
         case ("PATCH", "entry_prompts/:id"):
-            return json(["id": Int(parts[2])!, "updated_at": "2026-12-06T13:02:11.000Z"])
+            // Like the server: an answer counts only with words in it, keeps
+            // the first time it counted, and erasing it clears that.
+            let id = Int(parts[2])!
+            let fields = body["entry_prompt"] as? [String: Any] ?? [:]
+            var list = today["prompts"] as! [[String: Any]]
+            guard let i = list.firstIndex(where: { ($0["id"] as! Int) == id }) else {
+                return json(["id": id, "updated_at": "2026-12-06T13:02:11.000Z", "done": false, "completed_at": NSNull()])
+            }
+            for key in ["response", "body"] { if let v = fields[key] { list[i][key] = v } }
+            let answered = !((list[i]["response"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if !answered {
+                list[i]["completed_at"] = NSNull()
+            } else if let done = fields["done"] as? Bool {
+                list[i]["completed_at"] = done ? (list[i]["completed_at"] as? String ?? ISO8601DateFormatter().string(from: Date())) : NSNull()
+            }
+            list[i]["done"] = list[i]["completed_at"] is String
+            today["prompts"] = list
+            return json(["id": id, "updated_at": "2026-12-06T13:02:11.000Z", "done": list[i]["done"]!, "completed_at": list[i]["completed_at"]!])
         case ("DELETE", "entry_prompts/:id"):
             today["prompts"] = (today["prompts"] as! [[String: Any]]).filter { ($0["id"] as! Int) != Int(parts[2])! }
             return (204, Data())
         case ("POST", "entry_prompts/:id/regenerate"):
-            return json(["id": Int(parts[2])!, "kind": "random", "status": "pending", "source": "openai", "body": "", "response": "", "position": 2])
+            return json(["id": Int(parts[2])!, "kind": "random", "status": "pending", "source": "openai", "body": "", "response": "", "position": 2,
+                         "done": false, "completed_at": NSNull()])
 
         case ("GET", "prompt_templates"):
             return json(["prompt_templates": templates])
@@ -239,11 +262,11 @@ actor FixtureStore {
             ],
             "prompts": [
                 ["id": 101, "kind": "fixed", "status": "ready", "source": "template", "body": "What am I feeling today? How does it present in my body?",
-                 "response": excerpts[0], "position": 0],
+                 "response": excerpts[0], "position": 0, "done": true, "completed_at": "\(date)T21:10:00\(pastOffset)"],
                 ["id": 102, "kind": "fixed", "status": "ready", "source": "template", "body": "What am I avoiding today?",
-                 "response": "The email to my landlord.", "position": 1],
+                 "response": "The email to my landlord.", "position": 1, "done": true, "completed_at": "\(date)T21:20:00\(pastOffset)"],
                 ["id": 103, "kind": "random", "status": "ready", "source": "openai", "body": "What would rest look like if you didn't have to earn it?",
-                 "response": "", "position": 2],
+                 "response": "", "position": 2, "done": false, "completed_at": NSNull()],
             ],
         ]
     }

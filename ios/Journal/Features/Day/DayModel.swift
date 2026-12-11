@@ -14,6 +14,12 @@ enum CardKey: Hashable, Sendable, CustomStringConvertible {
     }
 }
 
+/// Something on the day's horizon line: a renewal, or a question.
+enum HorizonKey: Hashable, Sendable {
+    case renewal(Int)
+    case prompt(Int)
+}
+
 /// One day's page: its questions and everything typed into them. Every
 /// field autosaves through a `FieldSaver`; server refreshes only ever merge
 /// pending questions' text/status, never anything the user is typing.
@@ -58,6 +64,8 @@ final class DayModel {
     /// Renewals whose tick (or undo) hasn't reached the server yet; a reload
     /// keeps them as they are on screen.
     @ObservationIgnored private var renewalsSaving: [Int: Int] = [:]
+    /// Questions whose "done" hasn't reached the server yet.
+    @ObservationIgnored private var promptsSaving: [Int: Int] = [:]
 
     static let showAllKey = "journal.dayView.showAll"
     static let renewalsExpandedKey = "journal.renewals.expanded"
@@ -117,7 +125,14 @@ final class DayModel {
     }
 
     private func adopt(_ entry: Entry) {
-        prompts = entry.prompts.sorted { $0.position < $1.position }
+        let localPrompts = Dictionary(uniqueKeysWithValues: prompts.map { ($0.id, $0) })
+        prompts = entry.prompts.sorted { $0.position < $1.position }.map { p in
+            // An answer still on its way (or its "done") stays as it is on screen.
+            guard promptsSaving[p.id] != nil || saver(responseKey(p.id))?.isDirty == true, let local = localPrompts[p.id] else { return p }
+            var kept = p
+            kept.completedAt = local.completedAt
+            return kept
+        }
         for p in prompts {
             // Never overwrite what's been typed since the page loaded.
             if saver(responseKey(p.id))?.isDirty != true { responses[p.id] = p.response }
@@ -161,6 +176,8 @@ final class DayModel {
         }
         responses[id] = value
         saver.update(value)
+        // Erasing the answer takes it back off the line (the server does the same).
+        if Self.words(value) == 0 { replace(id) { $0.completedAt = nil } }
     }
 
     func setBody(_ id: Int, _ value: String) {
@@ -235,14 +252,87 @@ final class DayModel {
         }
     }
 
+    // MARK: The horizon line
+
+    /// A question counts once it has this many words (and then a pause, a
+    /// fold, or leaving the page).
+    static let wordsToCount = 3
+
+    static func words(_ text: String) -> Int {
+        text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+    }
+
+    func hasEnoughWords(_ id: Int) -> Bool { Self.words(response(id)) >= Self.wordsToCount }
+
+    func isDone(_ key: HorizonKey) -> Bool {
+        switch key {
+        case .renewal(let id): renewals.first { $0.id == id }?.done ?? false
+        case .prompt(let id): prompts.first { $0.id == id }?.done ?? false
+        }
+    }
+
+    /// Everything on the line: each renewal, then each question (the notes
+    /// card isn't on it).
+    var horizonKeys: [HorizonKey] { renewals.map { HorizonKey.renewal($0.id) } + prompts.map { HorizonKey.prompt($0.id) } }
+    var horizonTotal: Int { renewals.count + prompts.count }
+    var horizonDone: Int { renewals.filter(\.done).count + prompts.filter(\.done).count }
+    var allHorizonDone: Bool { horizonTotal > 0 && horizonDone == horizonTotal }
+
+    /// The finished ones, in the order they were finished.
+    var doneInOrder: [HorizonKey] {
+        Self.completionOrder(renewals.map { (HorizonKey.renewal($0.id), $0.completedAt) } + prompts.map { (HorizonKey.prompt($0.id), $0.completedAt) })
+    }
+
+    /// Finished items by when they were finished (unfinished ones left out);
+    /// ties keep the page's order.
+    static func completionOrder(_ items: [(HorizonKey, Date?)]) -> [HorizonKey] {
+        items.enumerated()
+            .compactMap { i, item in item.1.map { (i, item.0, $0) } }
+            .sorted { $0.2 == $1.2 ? $0.0 < $1.0 : $0.2 < $1.2 }
+            .map { $0.1 }
+    }
+
+    /// The last time anything on this page was finished (a past page takes
+    /// its marks from that part of the day).
+    var lastCompletedAt: Date? { (renewals.compactMap(\.completedAt) + prompts.compactMap(\.completedAt)).max() }
+
+    /// The answer now counts: on the line at once, then saved with the
+    /// answer itself so a slower autosave can't undo it. Only for answers
+    /// with a few words that aren't done yet; returns whether it changed.
+    @discardableResult
+    func markPromptDone(_ id: Int) -> Bool {
+        guard hasEnoughWords(id), let i = prompts.firstIndex(where: { $0.id == id }), !prompts[i].done else { return false }
+        prompts[i].completedAt = Date()
+        let text = response(id)
+        promptsSaving[id, default: 0] += 1
+        Task {
+            defer {
+                promptsSaving[id, default: 1] -= 1
+                if promptsSaving[id] == 0 { promptsSaving[id] = nil }
+            }
+            do {
+                let saved: PromptSaved = try await client.send("PATCH", "/api/entry_prompts/\(id)", body: PromptDoneBody(entryPrompt: .init(response: text, done: true)))
+                // Keep the server's time (the first time it counted).
+                if saved.done, let at = saved.completedAt { replace(id) { if $0.done { $0.completedAt = at } } }
+            } catch APIError.unauthenticated {
+                onUnauthenticated()
+            } catch {
+                // Offline: it stays done here; the next load tells the truth.
+            }
+        }
+        return true
+    }
+
+    /// Leaving the page (or the app): every answer with a few words counts,
+    /// without any animation.
+    func finishAnsweredQuietly() {
+        for p in prompts where !p.done && hasEnoughWords(p.id) { markPromptDone(p.id) }
+    }
+
     // MARK: Renewals
 
     var renewalsDone: Int { renewals.filter(\.done).count }
     var allRenewalsDone: Bool { !renewals.isEmpty && renewals.allSatisfy(\.done) }
-
-    /// The last time a renewal on this page was finished (a past page takes
-    /// its marks from that part of the day).
-    var lastRenewalAt: Date? { renewals.compactMap(\.completedAt).max() }
 
     /// Ticks a renewal off (or undoes it) at once, then saves; puts it back
     /// if the save fails.
@@ -272,4 +362,13 @@ final class DayModel {
         guard let i = prompts.firstIndex(where: { $0.id == id }) else { return }
         change(&prompts[i])
     }
+}
+
+/// `{"entry_prompt": {"response": …, "done": true}}`
+private struct PromptDoneBody: Encodable, Sendable {
+    struct Fields: Encodable, Sendable {
+        let response: String
+        let done: Bool
+    }
+    let entryPrompt: Fields
 }
