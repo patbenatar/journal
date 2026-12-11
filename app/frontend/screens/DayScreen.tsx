@@ -9,7 +9,7 @@ import { CollapseAll, Dots, ExpandAll, Plus, Refresh, Sparkle } from "../compone
 import { ScreenHeader } from "../components/ScreenHeader"
 import { ActionSheet, type SheetAction } from "../components/Sheet"
 import { Renewals, renewalKey } from "../components/Renewals"
-import { BOX, DayHorizon, Mark, useHorizon, type HorizonItem } from "../components/Horizon"
+import { DayHorizon, Mark, useHorizon, type HorizonItem } from "../components/Horizon"
 
 type State =
   | { kind: "loading" }
@@ -356,8 +356,8 @@ function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onO
 // ones below it. The last card of each pile is only as tall as its one line.
 function openCardClass(mode: CardMode) {
   return mode === "open"
-    ? "day-card relative mb-5 pr-[22px] pl-5 pt-6 pb-6 motion-safe:animate-[rise_380ms_ease-out]"
-    : "day-card pr-[22px] pl-5 pt-[22px] pb-5 motion-safe:animate-[settle_400ms_ease-out]"
+    ? "day-card relative mb-5 px-[22px] pt-6 pb-6 motion-safe:animate-[rise_380ms_ease-out]"
+    : "day-card px-[22px] pt-[22px] pb-5 motion-safe:animate-[settle_400ms_ease-out]"
 }
 
 function StackedCard({ cardKey, label, lead, status, endsPile, alone, onOpen, testId, kind, done }: {
@@ -365,7 +365,7 @@ function StackedCard({ cardKey, label, lead, status, endsPile, alone, onOpen, te
   endsPile?: boolean
   alone?: boolean
   label: string
-  // A question's circle, at the left like a renewal's.
+  // The small circle before the first line.
   lead?: ReactNode
   status?: string
   onOpen: () => void
@@ -375,35 +375,32 @@ function StackedCard({ cardKey, label, lead, status, endsPile, alone, onOpen, te
 }) {
   return (
     <button type="button" onClick={onOpen} className={`day-card-stacked ${alone ? "mb-0! h-auto pb-[18px]" : endsPile ? "mb-5 h-auto pb-[18px]" : ""}`} data-card-key={cardKey} data-testid={testId} data-kind={kind} data-state="stacked" data-done={done || undefined}>
-      {lead && <span className="mt-[2px] shrink-0">{lead}</span>}
+      {lead && <span className="mt-[7px] shrink-0">{lead}</span>}
       <span className="min-w-0 flex-1 truncate font-serif text-[17px] text-soft">{label}</span>
       {status && <span className="sr-only">{status}</span>}
     </button>
   )
 }
 
-// A question's circle: empty, written in (a few words, not counted yet), or
-// that hour's mark once it counts. While the pause runs, a faint ring fills
-// around it; it restarts with every keystroke.
-function AnswerCircle({ done, written, popping, pausing }: { done: boolean; written: boolean; popping: boolean; pausing: string | null }) {
+// A folded question's small circle: empty, written in (a few words, not
+// counted yet), or that hour's mark once it counts. Open cards have none, so
+// the question and the answer share one edge.
+function AnswerCircle({ done, written, popping }: { done: boolean; written: boolean; popping: boolean }) {
   const { period } = useHorizon()
   return (
-    <span className="rn-box" data-box aria-hidden>
+    <span className="rn-box rn-box-sm" data-box aria-hidden>
       {done ? (
         <span className={popping ? "rn-tok rn-pop" : "rn-tok"}>
-          <Mark period={period} size={BOX} />
+          <Mark period={period} size={SMALL_MARK} />
         </span>
       ) : (
         <span className={`rn-ring ${written ? "rn-ring-written" : ""}`} />
       )}
-      {pausing !== null && !done && (
-        <svg key={pausing} className="rn-pause" viewBox="-11 -11 22 22" data-testid="answer-pause">
-          <circle r="10.25" pathLength={1} style={{ animationDuration: `${PAUSE_MS}ms` }} />
-        </svg>
-      )}
     </span>
   )
 }
+
+const SMALL_MARK = 15
 
 // Decides when a question counts as answered, and sends its mark up to the
 // line when it does (see the rules above ANSWER_WORDS).
@@ -418,8 +415,10 @@ function useAnswerDone({ prompt, response, mode, onDone }: { prompt: EntryPrompt
     const { done, response, horizon, onDone } = live.current
     if (done || wordCount(response) < ANSWER_WORDS) return
     live.current.done = true
+    // From its folded circle; a question that counts while open (no circle)
+    // just lands on the line.
     const box = document.querySelector<HTMLElement>(`[data-card-key="${key}"] [data-box]`)
-    if (animate && box) horizon.send(key, box)
+    if (animate) horizon.send(key, box)
     onDone(true)
     api
       .patch<{ done: boolean; completed_at: string | null }>(`/api/entry_prompts/${prompt.id}`, { entry_prompt: { response, done: true } }, { keepalive: true })
@@ -463,8 +462,7 @@ function useAnswerDone({ prompt, response, mode, onDone }: { prompt: EntryPrompt
     }
   }, [prompt.done, response, onDone, horizon])
 
-  const pausing = !prompt.done && enough && mode !== "stacked" ? response : null
-  return { done: prompt.done, written: enough, popping: horizon.flying.has(key), pausing }
+  return { done: prompt.done, written: enough, popping: horizon.flying.has(key) }
 }
 
 function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, onActivate, onRemove, onRegenerate, onDone }: {
@@ -551,9 +549,8 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
 
   return (
     <section className={openCardClass(mode)} data-card-key={promptKey(prompt)} data-testid="prompt-card" data-kind={prompt.kind} data-state={mode} data-done={answer.done || undefined} onFocusCapture={onActivate}>
-      {note && <p className="mb-2 pl-9 text-[13px]">{note}</p>}
+      {note && <p className="mb-2 text-[13px]">{note}</p>}
       <div className="flex items-start gap-2">
-        <span className="mt-[5px] mr-1.5 shrink-0">{circle}</span>
         <div className="min-w-0 flex-1">
           {waitingForChatgpt ? (
             <div data-testid="prompt-waiting">
@@ -629,13 +626,25 @@ function NotesCard({ date, initial, mode, endsPile, alone, onOpen, onClose, onAc
   useAutosave(`notes-${date}`, notes, (v, { keepalive }) => api.patch(`/api/entries/${date}`, { entry: { notes: v } }, { keepalive }))
 
   if (mode === "stacked") {
-    // No circle (it doesn't count on the line), but its words line up with the questions'.
-    return <StackedCard cardKey={NOTES_KEY} endsPile={endsPile} alone={alone} label={NOTES_QUESTION} lead={<span className="block size-[22px]" />} onOpen={onOpen} testId="notes-card" />
+    // It doesn't count on the line; its circle just fills once there's something written.
+    const written = !!notes.trim()
+    return (
+      <StackedCard
+        cardKey={NOTES_KEY}
+        endsPile={endsPile}
+        alone={alone}
+        label={NOTES_QUESTION}
+        lead={<span className={`block size-[9px] rounded-full ${written ? "bg-sage" : "border-[1.5px] border-faint"}`} aria-hidden />}
+        status={written ? "Written in" : undefined}
+        onOpen={onOpen}
+        testId="notes-card"
+      />
+    )
   }
 
   return (
     <section className={openCardClass(mode)} data-card-key={NOTES_KEY} data-testid="notes-card" data-state={mode} onFocusCapture={onActivate}>
-      <h2 className="pl-9 font-serif text-[23px] leading-snug font-normal text-soft">
+      <h2 className="font-serif text-[23px] leading-snug font-normal text-soft">
         <QuestionButton onClose={onClose}>{NOTES_QUESTION}</QuestionButton>
       </h2>
       <AutoTextarea

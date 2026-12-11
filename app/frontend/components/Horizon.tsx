@@ -42,7 +42,7 @@ type Horizon = {
   expanded: boolean
   // Sends the mark inside `box` up to the next place on the line, resolving
   // when it lands. Call it in the same tick as marking the item done.
-  send: (key: string, box: HTMLElement, opts?: { hideSource?: boolean; onLift?: () => void }) => Promise<void>
+  send: (key: string, box: HTMLElement | null, opts?: { hideSource?: boolean; onLift?: () => void }) => Promise<void>
   // Something was undone: the finale goes back to rest.
   undone: () => void
 }
@@ -113,11 +113,12 @@ export function DayHorizon({ items, isToday, hasRenewals, children }: { items: H
       // Let the mark pop into its circle, then send a copy up to the line.
       await wait(300)
       const slot = root.current?.querySelector<HTMLElement>(`[data-slot="${slotIndex}"]`)
-      const mark = box.querySelector("svg")
-      if (slot && mark && box.isConnected) {
+      // With no circle to leave from, the mark just lands.
+      const mark = box?.querySelector("svg")
+      if (box && slot && mark && box.isConnected) {
         if (opts.hideSource) box.style.visibility = "hidden"
         if (opts.onLift) window.setTimeout(opts.onLift, 120)
-        await glide(mark, period, box.getBoundingClientRect(), slot.getBoundingClientRect())
+        await glide(mark, period, mark.getBoundingClientRect(), slot.getBoundingClientRect())
       }
     } finally {
       flyingCount.current -= 1
@@ -132,11 +133,6 @@ export function DayHorizon({ items, isToday, hasRenewals, children }: { items: H
 
   const line = (
     <>
-      {hasRenewals && (
-        <svg className="hz-caret" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
-          <path d="M3 4.5 6 7.5 9 4.5" />
-        </svg>
-      )}
       <div className="rn-hz">
         <div className="rn-track">
           <div className="rn-lit" style={{ width: `${litWidth(landed, n)}%` }} />
@@ -195,12 +191,14 @@ function without<T>(s: ReadonlySet<T>, v: T): ReadonlySet<T> {
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
 
 // A copy of the mark glides on an arc from its circle to its place on the
-// line, with a short trail, swelling at the top and settling to the line's size.
+// line, with a short trail, swelling at the top and settling to the line's
+// size. It starts at the size of the mark it leaves from.
 async function glide(mark: SVGSVGElement, period: Period, from: DOMRect, to: DOMRect) {
   const p0 = { x: from.left + from.width / 2, y: from.top + from.height / 2 }
   const p2 = { x: to.left + to.width / 2, y: to.top + to.height / 2 }
   const p1 = { x: (p0.x + p2.x) / 2 + (p2.x - p0.x) * 0.15, y: Math.min(p0.y, p2.y) - 54 }
   const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+  const start = from.width / BOX
   const end = SLOT / BOX
   const frames = Array.from({ length: 21 }, (_, i) => {
     const s = i / 20
@@ -208,7 +206,7 @@ async function glide(mark: SVGSVGElement, period: Period, from: DOMRect, to: DOM
     const u = 1 - t
     const x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x
     const y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
-    const scale = 1 + (end - 1) * s + Math.sin(s * Math.PI) * 0.3
+    const scale = start + (end - start) * s + Math.sin(s * Math.PI) * 0.3
     return { transform: `translate(${x - BOX / 2}px, ${y - BOX / 2}px) scale(${scale})`, offset: s }
   })
   const make = (opacity: number, blur: number) => {
@@ -217,7 +215,10 @@ async function glide(mark: SVGSVGElement, period: Period, from: DOMRect, to: DOM
     f.className = "rn rn-flyer"
     f.dataset.period = period
     f.setAttribute("aria-hidden", "true")
-    f.appendChild(mark.cloneNode(true))
+    const copy = mark.cloneNode(true) as SVGSVGElement
+    copy.setAttribute("width", String(BOX))
+    copy.setAttribute("height", String(BOX))
+    f.appendChild(copy)
     f.style.opacity = String(opacity)
     if (blur) f.style.filter = `blur(${blur}px)`
     f.style.transform = frames[0].transform

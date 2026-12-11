@@ -123,13 +123,15 @@ keep the `js` service running or `npm run build`).
   past pages are snapshots.
 - **The day's horizon** (`components/Horizon.tsx`) is one line under the date
   with a place for every renewal and every question (not the notes card).
-  Finishing one turns its 22px circle into the hour's mark (sun at dawn, flower
+  Finishing one turns its circle into the hour's mark (sun at dawn, flower
   by day, aura at dusk, star at night), which glides up to the next place; the
-  hour's finale plays when all are done. Renewal rows and question cards share
-  one circle size and left edge. A question counts (`EntryPrompt#completed_at`,
+  hour's finale plays when all are done. Renewal rows have 22px circles;
+  folded question cards keep a small 9px one, and open cards none, so the
+  question and answer share one edge (one that counts while open just lands
+  on the line). A question counts (`EntryPrompt#completed_at`,
   sent as `done` with the answer) once it has 3+ words and the writer pauses
   30 s, folds it, opens another or leaves; erasing the answer clears it.
-  Tapping the line shows finished renewals (kept per device).
+  Tapping anywhere on the line shows finished renewals (kept per device).
 - **The ChatGPT connector** is an MCP server at `/mcp` behind the app's own
   OAuth 2.1 server (`app/controllers/oauth`, `app/services/oauth`,
   `app/services/mcp/server.rb`). MCP tools call the same services as the UI

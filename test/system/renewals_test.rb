@@ -77,6 +77,10 @@ class RenewalsTest < ApplicationSystemTestCase
     assert_no_selector "[data-testid=horizon][aria-expanded]"
 
     card = "[data-testid=prompt-card][data-state=open]"
+    # Folded questions carry a small circle; the open one has none, so its
+    # question and answer share one edge.
+    assert_selector "[data-testid=prompt-card][data-state=stacked] [data-box]"
+    assert_no_selector "#{card} [data-box]"
     find(card).fill_in("Response to: What am I grateful for today?", with: "Rain")
     assert_saved
     find("#{card} [data-testid=question]").click
