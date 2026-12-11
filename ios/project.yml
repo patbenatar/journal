@@ -25,7 +25,8 @@ targets:
         INFOPLIST_FILE: Journal/Resources/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone (including iPhone Duo) and iPad.
+        TARGETED_DEVICE_FAMILY: "1,2"
         # The API host; overridable at launch with the JOURNAL_API_BASE_URL env var.
         JOURNAL_API_BASE_URL: https://journal.giantcola.app
     # Password autofill for journal.giantcola.app accounts; the server half

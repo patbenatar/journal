@@ -84,6 +84,9 @@ struct SignInView: View {
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 40)
+            // A short form reads best narrow, centred on wide screens.
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(alignment: .top) { HorizonView(height: 560).ignoresSafeArea(edges: .top) }

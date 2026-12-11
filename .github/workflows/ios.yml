@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     defaults:
       run:
@@ -32,7 +32,7 @@ jobs:
       - name: Pick a simulator
         id: sim
         run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 17 Pro') or x['name'].startswith('iPhone 16 Pro')]; print(c[0]['udid'])")
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in sorted(d.items()) if 'iOS' in k for x in v if x['name'] in ('iPhone 18 Pro', 'iPhone 17 Pro')]; print(c[-1]['udid'])")
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
       - name: Build and test
@@ -42,6 +42,7 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -resultBundlePath TestResults.xcresult \
             -skip-testing:JournalUITests/MotionTests \
+            -skip-testing:JournalUITests/LayoutTests \
             CODE_SIGNING_ALLOWED=NO | tee xcodebuild.log | grep -E "error:|warning: |Test Case|Executed|BUILD|\*\*" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
 
@@ -88,3 +89,61 @@ jobs:
         with:
           name: ios-build-log
           path: ios/xcodebuild.log
+
+  # The main screens on other sizes: an unfolded iPhone Duo, iPads, and an
+  # iPhone on its side. Screenshots only, for review.
+  layouts:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: "iPhone Duo", landscape: "0" }
+          - { device: "iPhone Duo", landscape: "1" }
+          - { device: "iPad Pro 13-inch (M5)", landscape: "1" }
+          - { device: "iPad mini (A20 Pro)", landscape: "0" }
+          - { device: "iPhone 18 Pro", landscape: "1" }
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen generate
+
+      - name: Pick the simulator
+        id: sim
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys,os; d=json.load(sys.stdin)['devices']; c=[x for k,v in sorted(d.items()) if 'iOS' in k for x in v if x['name']==os.environ['DEVICE']]; print(c[-1]['udid'])")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Take the screenshots
+        env:
+          TEST_RUNNER_LAYOUT_LANDSCAPE: ${{ matrix.landscape }}
+        run: |
+          set -o pipefail
+          xcodebuild test -project Journal.xcodeproj -scheme Journal \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath Layouts.xcresult \
+            -only-testing:JournalUITests/LayoutTests \
+            CODE_SIGNING_ALLOWED=NO | tee xcodebuild.log | grep -E "error:|Test Case|Executed|\*\*" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p layouts
+          xcrun xcresulttool export attachments --path Layouts.xcresult --output-path layouts || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layouts-${{ matrix.device }}-${{ matrix.landscape == '1' && 'landscape' || 'portrait' }}
+          path: ios/layouts

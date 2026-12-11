@@ -97,3 +97,36 @@ enum Motion {
         }
     }
 }
+
+/// One calm column of writing, whatever the screen: on an iPhone the page
+/// fills the width; on an unfolded iPhone Duo, an iPad or a phone on its side
+/// the column stops at a comfortable line length and centres, with the sky
+/// and the page colour running edge to edge. Scrolling still works anywhere
+/// across the screen, margins included.
+enum Column {
+    static let width: CGFloat = 620
+
+    /// The side margin that centres a column in `container` points.
+    static func margin(_ container: CGFloat, minimum: CGFloat = 0) -> CGFloat {
+        max(minimum, (container - width) / 2)
+    }
+}
+
+private struct ReadableColumn: ViewModifier {
+    let minimum: CGFloat
+    @State private var container: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.horizontal, Column.margin(container, minimum: minimum), for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { container = $0 }
+    }
+}
+
+extension View {
+    /// Keeps a scroll view's content in one centred column (see `Column`).
+    /// `minimum` is the margin it keeps on narrow screens.
+    func readableColumn(minimum: CGFloat = 0) -> some View {
+        modifier(ReadableColumn(minimum: minimum))
+    }
+}

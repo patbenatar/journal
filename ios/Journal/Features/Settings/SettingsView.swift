@@ -91,6 +91,7 @@ struct SettingsView: View {
             .listRowBackground(Color.surface)
         }
         .listStyle(.insetGrouped)
+        .readableColumn()
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: model.focusTemplate) { _, id in

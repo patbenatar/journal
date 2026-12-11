@@ -37,7 +37,9 @@ jobs:
   upload:
     needs: check
     if: needs.check.outputs.ready == 'true'
-    runs-on: macos-26
+    # The iOS 27 SDK: needed to fill an unfolded iPhone Duo (and required
+    # for App Store uploads from April 2027).
+    runs-on: xcode-27
     timeout-minutes: 45
     defaults:
       run:

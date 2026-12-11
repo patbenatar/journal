@@ -1,0 +1,72 @@
+import XCTest
+
+/// The main screens at every size the app runs at, for review: CI runs this
+/// class on an iPhone Duo (unfolded), iPads and an iPhone on its side (see
+/// the `layouts` job in .github/workflows/ios.yml). Each screenshot's name
+/// starts with the device and orientation.
+final class LayoutTests: JournalUITestCase {
+    private var landscape: Bool { ProcessInfo.processInfo.environment["LAYOUT_LANDSCAPE"] == "1" }
+
+    private var device: String {
+        let name = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "device"
+        return name.lowercased().replacingOccurrences(of: " ", with: "-") + (landscape ? "-landscape" : "")
+    }
+
+    override func setUp() {
+        super.setUp()
+        XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
+    }
+
+    private func shot(_ name: String) {
+        sleep(1)
+        snap("layout-\(device)-\(name)")
+    }
+
+    func testTheDay() {
+        let app = waitForToday(launch())
+        shot("1-today")
+
+        app.buttons["toggle-view"].tap()
+        shot("2-every-card-open")
+        app.buttons["toggle-view"].tap()
+
+        let line = el(app, "day-line")
+        if line.waitForExistence(timeout: 5) {
+            line.tap()
+            shot("3-finished-renewals")
+            line.tap()
+        }
+
+        let card = app.buttons["stacked-prompt-2"]
+        if card.waitForExistence(timeout: 5) {
+            card.tap()
+            dismissKeyboardTip(app)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            el(app, "response-2").typeText("Writing with the keyboard up.")
+            shot("4-writing")
+        }
+    }
+
+    func testTheDayAtNight() {
+        waitForToday(launch(dark: true, hour: 22))
+        shot("5-today-night")
+    }
+
+    func testPastDays() {
+        let app = launch(["-ui-route", "past"])
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'past-day-'")).firstMatch.waitForExistence(timeout: 10))
+        shot("6-past-days")
+    }
+
+    func testSettings() {
+        let app = launch(["-ui-route", "settings"])
+        XCTAssertTrue(el(app, "template-11").waitForExistence(timeout: 10))
+        shot("7-settings")
+    }
+
+    func testSignIn() {
+        let app = launch(["-signed-out"])
+        XCTAssertTrue(app.textFields["email"].waitForExistence(timeout: 10))
+        shot("8-sign-in")
+    }
+}

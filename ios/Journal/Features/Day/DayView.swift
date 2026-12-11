@@ -89,6 +89,8 @@ struct DayView: View {
             // Only the page scrolls, never the writing inside a card.
             .background(PageOwnsScrolling())
         }
+        // One centred column on wide screens; the sky stays edge to edge.
+        .readableColumn()
         .scrollPosition($scrollPosition)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [scroll] _, new in
