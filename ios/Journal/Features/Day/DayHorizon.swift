@@ -205,10 +205,12 @@ struct HorizonLine: View {
     private var finished: Bool { flights.everythingLanded(model) && !flights.finaleHeld }
 
     var body: some View {
-        track
-            .frame(height: 26)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(DayPage.space)) } action: { flights.line = $0 }
-            .frame(maxWidth: .infinity, minHeight: 44)
+        HStack(spacing: 0) {
+            track
+                .frame(height: 26)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(DayPage.space)) } action: { flights.line = $0 }
+        }
+        .frame(minHeight: 44)
         .contentShape(.rect)
         .onTapGesture { if togglesRenewals { toggle() } }
         .accessibilityElement(children: .ignore)
