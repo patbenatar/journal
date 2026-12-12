@@ -31,7 +31,9 @@ struct DayView: View {
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focus: DayFocus?
     @State private var scroll = ScrollTracker()
-    @State private var titleHidden = false
+    /// The status bar and toolbar sit in a column at the side (see
+    /// `onSideColumnChange`): then there's no bar across the top at all.
+    @State private var sideColumn = false
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var viewportHeight: CGFloat = 0
     /// The hour the page's colours follow; moves on every minute.
@@ -63,7 +65,6 @@ struct DayView: View {
                     .accessibilityIdentifier("day-title")
                     .padding(.top, HorizonView.titleInset)
                     .padding(.bottom, 24)
-                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { titleHidden = $0 }
 
                 if model.state == .ready && model.horizonTotal > 0 {
                     HorizonLine(model: model, flights: flights, look: look)
@@ -104,6 +105,11 @@ struct DayView: View {
         .tint(palette.accent)
         .toolbar { toolbar }
         .navigationBarTitleDisplayMode(.inline)
+        // With the actions in a side column, the bar across the top holds
+        // nothing: no strip, no blur, the page runs up under the status area.
+        .scrollEdgeEffectHidden(sideColumn, for: .top)
+        .toolbarBackgroundVisibility(sideColumn ? .hidden : .automatic, for: .navigationBar)
+        .onSideColumnChange { sideColumn = $0 }
         .task {
             model.onUnauthenticated = { session.signOutLocally() }
             await model.load()
@@ -143,14 +149,6 @@ struct DayView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            // The date rides in the bar once its heading has scrolled away.
-            Text(model.date.title)
-                .font(.serif(17))
-                .foregroundStyle(palette.ink)
-                .opacity(titleHidden ? 1 : 0)
-                .animation(Motion.gentle, value: titleHidden)
-        }
         if model.state == .ready {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Add your own question", systemImage: "plus") {

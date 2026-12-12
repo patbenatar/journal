@@ -31,6 +31,9 @@ The web app's "still water" design, made native:
   with no inner scrollbar, "show all" remembered per device.
 - Past days and Settings sit behind one "…" menu in the toolbar's glass
   bubble, beside + and show-all (Past days pushes; Settings is a sheet).
+  The date stays on the page, never in the bar. Where the system keeps the
+  status bar and toolbar in a column at the side (the unfolded iPhone Duo),
+  the day page has no bar across the top at all: no strip, no blur.
 - Autosave is silent. Only when saving keeps failing (three attempts in a
   row) does a "Not saved" pill appear in the bottom right, above the
   keyboard; it stays until a retry gets through.

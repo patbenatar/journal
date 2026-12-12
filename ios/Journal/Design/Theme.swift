@@ -173,4 +173,22 @@ extension View {
     func readableList(minimum: CGFloat = 20) -> some View {
         modifier(ReadableList(minimum: minimum))
     }
+
+    /// Reports whether the system keeps its status bar and toolbar in a
+    /// column at one side of the screen (an unfolded iPhone Duo, either way
+    /// up) rather than in a bar across the top. That column is a deep safe
+    /// area on one side only; an iPhone on its side has the same inset on
+    /// both, an iPad none. Read, like `ReadableList`, by a clear view that
+    /// keeps to the safe area inside one that runs under the sides.
+    func onSideColumnChange(_ action: @escaping (Bool) -> Void) -> some View {
+        background {
+            Color.clear
+                .ignoresSafeArea(.container, edges: .horizontal)
+                .background {
+                    Color.clear.onGeometryChange(for: Bool.self) {
+                        abs($0.safeAreaInsets.leading - $0.safeAreaInsets.trailing) > 24
+                    } action: { action($0) }
+                }
+        }
+    }
 }

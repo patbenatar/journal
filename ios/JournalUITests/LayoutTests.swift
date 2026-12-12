@@ -46,6 +46,14 @@ final class LayoutTests: JournalUITestCase {
 
         app.buttons["toggle-view"].tap()
         shot("2-every-card-open")
+        // Scrolled down, the page runs up under the status area: the date
+        // never rides in a bar (and on the Duo there's no strip at all).
+        el(app, "day-page").swipeUp(velocity: .slow)
+        shot("2-every-card-open-scrolled")
+        XCTAssertEqual(app.navigationBars.staticTexts.count, 0, "something appeared in the bar across the top")
+        XCTAssertTrue(app.buttons["toggle-view"].isHittable)
+        el(app, "day-page").swipeDown(velocity: .fast)
+        el(app, "day-page").swipeDown(velocity: .fast)
         app.buttons["toggle-view"].tap()
 
         let line = el(app, "day-line")
