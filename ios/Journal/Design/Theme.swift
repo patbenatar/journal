@@ -115,13 +115,28 @@ enum Column {
     }
 }
 
-/// The scroll view runs under the side safe areas and keeps its content out
-/// of them itself, so a List's rows, dividers and headers all share one edge
-/// (left to the safe area, a List draws dividers past its rows). Only the
-/// side edges are ignored, so the keyboard and home indicator still push the
-/// content up. The insets are read by a clear background that keeps to the
-/// safe area: the scroll view itself, ignoring it, would read zero.
+/// A scroll view's content in one centred column, inside the safe area.
 private struct ReadableColumn: ViewModifier {
+    let minimum: CGFloat
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let m = Column.margins(width, insets: EdgeInsets(), minimum: minimum)
+        content
+            .contentMargins(.leading, m.leading, for: .scrollContent)
+            .contentMargins(.trailing, m.trailing, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+/// A List runs under the side safe areas and keeps its content out of them
+/// itself, so its rows, dividers and headers share one edge (left to the
+/// safe area, a List stops its rows flush against the Duo's toolbar column
+/// and draws its dividers into it). Only the side edges are ignored, so the
+/// keyboard and home indicator still push the content up. The insets are
+/// read by a clear background that keeps to the safe area: the list itself,
+/// ignoring it, would read zero.
+private struct ReadableList: ViewModifier {
     let minimum: CGFloat
     @State private var frame = Frame()
 
@@ -136,6 +151,7 @@ private struct ReadableColumn: ViewModifier {
         content
             .contentMargins(.leading, m.leading, for: .scrollContent)
             .contentMargins(.trailing, m.trailing, for: .scrollContent)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .ignoresSafeArea(.container, edges: .horizontal)
             .background {
                 Color.clear.onGeometryChange(for: Frame.self) {
@@ -150,5 +166,11 @@ extension View {
     /// `minimum` is the margin it keeps on narrow screens.
     func readableColumn(minimum: CGFloat = 0) -> some View {
         modifier(ReadableColumn(minimum: minimum))
+    }
+
+    /// The same column for a List, at least `minimum` clear of each side's
+    /// safe area (see `ReadableList`).
+    func readableList(minimum: CGFloat = 20) -> some View {
+        modifier(ReadableList(minimum: minimum))
     }
 }
