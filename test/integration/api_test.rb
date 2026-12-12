@@ -229,6 +229,27 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_response :no_content
   end
 
+  test "renewals: ideas set in Settings, one given on the page" do
+    post "/api/renewals", params: { renewal: { name: "Active grieving" } }, as: :json
+    renewal = response.parsed_body
+    assert_equal [], renewal["inspirations"]
+
+    patch "/api/renewals/#{renewal["id"]}", params: { renewal: { inspirations: [ "Look through old photos", "" ] } }, as: :json
+    assert_response :success
+    assert_equal [ "Look through old photos", "" ], response.parsed_body["inspirations"]
+
+    get "/api/entries/#{@today.iso8601}", as: :json
+    assert_equal "Look through old photos", response.parsed_body["renewals"].first["inspiration"]
+
+    patch "/api/renewals/#{renewal["id"]}", params: { renewal: { inspirations: [] } }, as: :json
+    assert_equal [], response.parsed_body["inspirations"]
+    get "/api/entries/#{@today.iso8601}", as: :json
+    assert_nil response.parsed_body["renewals"].first["inspiration"]
+
+    patch "/api/renewals/#{renewal["id"]}", params: { renewal: { inspirations: [ "x" * 1001 ] } }, as: :json
+    assert_response :unprocessable_content
+  end
+
   test "another user's renewals are not reachable" do
     other = create_user
     renewal = other.renewals.create!(name: "Theirs")

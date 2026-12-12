@@ -7,13 +7,13 @@ module Api
     end
 
     def create
-      renewal = current_user.renewals.create!(params.expect(renewal: [ :name, :every_n_days ]))
+      renewal = current_user.renewals.create!(params.expect(renewal: [ :name, :every_n_days, inspirations: [] ]))
       render json: json(renewal), status: :created
     end
 
     def update
       renewal = current_user.renewals.find(params[:id])
-      renewal.update!(params.expect(renewal: [ :name, :every_n_days ]))
+      renewal.update!(params.expect(renewal: [ :name, :every_n_days, inspirations: [] ]))
       render json: json(renewal)
     end
 
@@ -40,6 +40,7 @@ module Api
         name: renewal.name,
         every_n_days: renewal.every_n_days,
         position: renewal.position,
+        inspirations: renewal.inspirations,
         # The next days a now-and-then renewal is due (empty for every day).
         upcoming: renewal.every_day? ? [] : renewal.upcoming(from: current_user.today).map(&:iso8601)
       }

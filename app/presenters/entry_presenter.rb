@@ -16,6 +16,7 @@ module EntryPresenter
     {
       id: row.id,
       name: row.name,
+      inspiration: row.inspiration.presence,
       every_n_days: row.every_n_days,
       done: row.done?,
       completed_at: row.completed_at

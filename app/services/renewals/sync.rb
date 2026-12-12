@@ -4,13 +4,18 @@ module Renewals
   # added or newly due appear, renamed ones take the new name, and ones removed
   # or no longer due leave — unless they were already done, which stay as a
   # record. Past pages are never synced (pages are snapshots).
+  #
+  # Each row carries one of its renewal's ideas (`Inspiration`), picked when
+  # it arrives. It keeps that idea while it's still in the list; an idea
+  # that was edited or removed is picked again.
   class Sync
-    def self.call(entry:)
-      new(entry).call
+    def self.call(entry:, random: Random)
+      new(entry, random).call
     end
 
-    def initialize(entry)
+    def initialize(entry, random)
       @entry = entry
+      @random = random
     end
 
     def call
@@ -24,9 +29,9 @@ module Renewals
         due.each_with_index do |renewal, i|
           attrs = { name: renewal.name, every_n_days: renewal.every_n_days, position: i }
           if (row = existing[renewal.id])
-            row.update!(row.done? ? { position: i } : attrs)
+            row.update!(row.done? ? { position: i } : attrs.merge(inspiration: keep_or_pick(row, renewal)))
           else
-            @entry.entry_renewals.create!(attrs.merge(renewal: renewal))
+            @entry.entry_renewals.create!(attrs.merge(renewal: renewal, inspiration: pick(renewal)))
           end
         end
       end
@@ -36,6 +41,16 @@ module Renewals
       # Two requests synced the same page at once; the other one won.
       @entry.entry_renewals.reset
       @entry
+    end
+
+    private
+
+    def pick(renewal)
+      Inspiration.pick(renewal, date: @entry.date, random: @random)
+    end
+
+    def keep_or_pick(row, renewal)
+      renewal.ideas.include?(row.inspiration) ? row.inspiration : pick(renewal)
     end
   end
 end

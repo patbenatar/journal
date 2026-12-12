@@ -100,6 +100,8 @@ export type Entry = {
 export type EntryRenewal = {
   id: number
   name: string
+  // One of the renewal's ideas, picked for this day (null when it has none).
+  inspiration: string | null
   every_n_days: number
   done: boolean
   completed_at: string | null
@@ -107,11 +109,13 @@ export type EntryRenewal = {
 
 // One of the user's renewals (Settings). every_n_days 1 = every day; more =
 // once in every that-many days. `upcoming` lists the next days it's due.
+// `inspirations`: ideas, one of which comes with it each time it's due.
 export type Renewal = {
   id: number
   name: string
   every_n_days: number
   position: number
+  inspirations: string[]
   upcoming: string[]
 }
 

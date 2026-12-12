@@ -59,4 +59,42 @@ class RenewalsTest < ActiveSupport::TestCase
     assert_equal %w[Read Walk], today.entry_renewals.map(&:name)
     assert_equal %w[Stretch Walk], past.reload.entry_renewals.map(&:name)
   end
+
+  test "each time a renewal comes up, one of its ideas comes with it, none repeating until all have" do
+    ideas = [ "Look through old photos", "Write a letter", "Sit somewhere quiet", "Play the song" ]
+    grieve = @user.renewals.create!(name: "Active grieving", inspirations: ideas + [ "  ", "" ], starts_on: @today - 20)
+    given = (0..11).map { |d| Entries::Open.call(user: @user, date: @today - 20 + d).entry_renewals.first.inspiration }
+
+    given.each_slice(4) { |bag| assert_equal ideas.sort, bag.sort }
+    given.each_cons(2) { |a, b| assert_not_equal a, b }
+    assert_equal "", Entries::Open.call(user: create_user.tap { |u| u.renewals.create!(name: "Walk") }, date: @today).entry_renewals.first.inspiration
+  end
+
+  test "today keeps its idea while it's listed and picks again when it's edited away" do
+    walk = @user.renewals.create!(name: "Walk", inspirations: [ "By the river" ])
+    today = Entries::Open.call(user: @user, date: @today)
+    row = today.entry_renewals.first
+    assert_equal "By the river", row.inspiration
+
+    walk.update!(inspirations: [ "By the river", "Up the hill" ])
+    Renewals::Sync.call(entry: today)
+    assert_equal "By the river", row.reload.inspiration
+
+    walk.update!(inspirations: [ "Up the hill" ])
+    Renewals::Sync.call(entry: today)
+    assert_equal "Up the hill", row.reload.inspiration
+
+    row.update!(completed_at: Time.current)
+    walk.update!(inspirations: [ "Around the park" ])
+    Renewals::Sync.call(entry: today)
+    assert_equal "Up the hill", row.reload.inspiration, "a finished one keeps what it had"
+  end
+
+  test "ideas must be a short list of text" do
+    walk = @user.renewals.create!(name: "Walk")
+    assert_not walk.update(inspirations: [ 1, 2 ])
+    assert_not walk.update(inspirations: [ "x" * 1001 ])
+    assert_not walk.update(inspirations: [ "idea" ] * 201)
+    assert walk.update(inspirations: [ "By the river" ])
+  end
 end
