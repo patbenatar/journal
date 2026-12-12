@@ -74,10 +74,10 @@ struct RenewalsSection: View {
                     .font(.system(size: 15, weight: .light))
                     .foregroundStyle(renewal.done ? palette.soft : palette.ink)
                     .frame(minHeight: 22)
-                    // The idea picked for the day: the writer's own words, so the serif.
+                    // The idea picked for the day: the name's light face, smaller and softer.
                     if let idea = renewal.inspiration {
                         Text(idea)
-                            .font(.serif(14))
+                            .font(.system(size: 13.5, weight: .light))
                             .foregroundStyle(palette.soft)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("renewal-idea-\(renewal.id)")
