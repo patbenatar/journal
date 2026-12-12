@@ -36,6 +36,9 @@ struct DayView: View {
     @State private var sideColumn = false
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var viewportHeight: CGFloat = 0
+    /// The scroll view's top and bottom insets as they are now (the bottom
+    /// one grows with the keyboard).
+    @State private var insets = EdgeInsets()
     /// The hour the page's colours follow; moves on every minute.
     @State private var hour = Sky.hour()
     @Environment(\.colorScheme) private var scheme
@@ -87,6 +90,8 @@ struct DayView: View {
             .background(PageOwnsScrolling())
         }
         .scrollPosition($scrollPosition)
+        .scrollTargetBehavior(StopAtLastCard(room: bottomRoom, landing: openLanding, insets: insets))
+        .onScrollGeometryChange(for: EdgeInsets.self) { $0.contentInsets } action: { _, new in insets = new }
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [scroll] _, new in
             scroll.offset = new
@@ -279,6 +284,13 @@ struct DayView: View {
         return model.noneOpen ? 40 : max(140, viewportHeight - 120)
     }
 
+    /// Where the open card sits at the top of the page, when one is open:
+    /// a scroll ends there or at the last card, never in the room below.
+    private var openLanding: CGFloat? {
+        guard model.state == .ready, !model.showAll, !model.noneOpen, !model.keys.isEmpty else { return nil }
+        return landingOffset(for: model.openKey)
+    }
+
     private func isEmpty(_ field: DayFocus) -> Bool {
         text(field).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -310,6 +322,25 @@ struct DayView: View {
 }
 
 enum CardMode { case open, stacked, all }
+
+/// The room below the cards is there so an opened card can glide up to the
+/// top (see `bottomRoom`), not to be scrolled into: a fling or drag that
+/// would end in it ends with the open card at the top, or with the last card
+/// at the bottom of the screen if that's further down.
+private struct StopAtLastCard: ScrollTargetBehavior {
+    let room: CGFloat
+    let landing: CGFloat?
+    let insets: EdgeInsets
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        // In content offsets, where the top of the page is -insets.top.
+        let lastCard = context.contentSize.height - room - context.containerSize.height + insets.bottom
+        var limit = lastCard
+        if let landing { limit = max(limit, landing - insets.top) }
+        limit = max(limit, -insets.top)
+        if target.rect.minY > limit + 1 { target.rect.origin.y = limit }
+    }
+}
 
 /// The cards, in their order. All stay alive under one parent, so switching
 /// modes never drops what's being typed.

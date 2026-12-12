@@ -114,6 +114,24 @@ final class DayTests: JournalUITestCase {
         XCTAssertGreaterThanOrEqual(card.frame.minY, barBottom - 1, "the opened card isn't hidden under the toolbar")
         XCTAssertLessThan(card.frame.minY, barBottom + 40, "the opened card lands right under the toolbar")
         snap("day-opened-last-card")
+        // Below it there's no empty page to scroll into: it stays at the top.
+        app.swipeDown()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        let landed = card.frame.minY
+        app.swipeUp(velocity: .fast)
+        sleep(2)
+        XCTAssertGreaterThan(card.frame.minY, landed - 40, "there's no empty page below the last card")
+    }
+
+    func testScrollingDownStopsAtTheLastCard() {
+        let app = waitForToday(launch())
+        let last = app.buttons["stacked-notes"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        app.swipeUp(velocity: .fast)
+        app.swipeUp(velocity: .fast)
+        sleep(2)
+        let screen = app.windows.firstMatch.frame.maxY
+        XCTAssertGreaterThan(last.frame.maxY, screen - 200, "no empty page below the last card")
     }
 
     func testOpeningAnAnsweredCardLandsOnItsTopWithoutTheKeyboard() {
