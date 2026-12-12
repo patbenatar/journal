@@ -16,6 +16,9 @@ struct RenewalIdeasView: View {
 
     @State private var ideas: [Idea]
     @FocusState private var focused: UUID?
+    /// The last line break handled: a multi-line field can hand over the same
+    /// edit twice, which would split it twice.
+    @State private var lastSplit: String?
 
     init(model: SettingsModel, renewal: Renewal) {
         self.model = model
@@ -59,10 +62,14 @@ struct RenewalIdeasView: View {
     private func edit(_ id: UUID, _ value: String) {
         guard let i = ideas.firstIndex(where: { $0.id == id }) else { return }
         guard value.contains(where: \.isNewline) else {
+            lastSplit = nil
             ideas[i].text = value
             save()
             return
         }
+        let edit = "\(id)|\(value)"
+        guard lastSplit != edit else { return }
+        lastSplit = edit
         let lines = value.components(separatedBy: .newlines)
         ideas[i].text = Self.clean(lines[0])
         let rest = lines.dropFirst().map(Self.clean).filter { !$0.isEmpty }
