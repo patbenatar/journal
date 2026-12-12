@@ -117,20 +117,31 @@ enum Column {
 
 /// The scroll view runs under the side safe areas and keeps its content out
 /// of them itself, so a List's rows, dividers and headers all share one edge
-/// (left to the safe area, a List draws dividers past its rows). The reader
-/// itself respects the safe area, so its proxy reports the real insets.
+/// (left to the safe area, a List draws dividers past its rows). Only the
+/// side edges are ignored, so the keyboard and home indicator still push the
+/// content up. The insets are read by a clear background that keeps to the
+/// safe area: the scroll view itself, ignoring it, would read zero.
 private struct ReadableColumn: ViewModifier {
     let minimum: CGFloat
+    @State private var frame = Frame()
+
+    struct Frame: Equatable {
+        var width: CGFloat = 0
+        var leading: CGFloat = 0
+        var trailing: CGFloat = 0
+    }
 
     func body(content: Content) -> some View {
-        GeometryReader { proxy in
-            let insets = proxy.safeAreaInsets
-            let m = Column.margins(proxy.size.width + insets.leading + insets.trailing, insets: insets, minimum: minimum)
-            content
-                .contentMargins(.leading, m.leading, for: .scrollContent)
-                .contentMargins(.trailing, m.trailing, for: .scrollContent)
-                .ignoresSafeArea(.container, edges: .horizontal)
-        }
+        let m = Column.margins(frame.width, insets: EdgeInsets(top: 0, leading: frame.leading, bottom: 0, trailing: frame.trailing), minimum: minimum)
+        content
+            .contentMargins(.leading, m.leading, for: .scrollContent)
+            .contentMargins(.trailing, m.trailing, for: .scrollContent)
+            .ignoresSafeArea(.container, edges: .horizontal)
+            .background {
+                Color.clear.onGeometryChange(for: Frame.self) {
+                    Frame(width: $0.size.width, leading: $0.safeAreaInsets.leading, trailing: $0.safeAreaInsets.trailing)
+                } action: { frame = $0 }
+            }
     }
 }
 

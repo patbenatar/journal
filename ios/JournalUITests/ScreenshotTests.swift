@@ -24,7 +24,8 @@ final class ScreenshotTests: JournalUITestCase {
         reveal(app.buttons["sign-out"], in: app)
         XCTAssertTrue(el(app, "settings-email").exists)
         app.buttons["sign-out"].tap()
-        app.buttons["Sign out"].firstMatch.tap()
+        // The confirmation's button, not the row under it (same label).
+        app.buttons.matching(NSPredicate(format: "label == 'Sign out' AND identifier != 'sign-out'")).firstMatch.tap()
         XCTAssertTrue(app.textFields["email"].waitForExistence(timeout: 10))
     }
 
