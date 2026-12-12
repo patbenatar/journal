@@ -34,6 +34,10 @@ struct DayView: View {
     @State private var titleHidden = false
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var viewportHeight: CGFloat = 0
+    /// The page's height without the room below the last card.
+    @State private var contentHeight: CGFloat = 0
+    /// How far the last opened card asked the page to scroll (0: the top).
+    @State private var landing: CGFloat = 0
     /// The hour the page's colours follow; moves on every minute.
     @State private var hour = Sky.hour()
     @Environment(\.colorScheme) private var scheme
@@ -78,11 +82,8 @@ struct DayView: View {
                 content
             }
             .padding(.horizontal, 20)
-            // Room below the last card so any card can glide up to the top,
-            // even on a short page. Without it the page can't scroll far
-            // enough, the glide stops short, and the keyboard finishes the
-            // job afterwards with a second scroll.
-            .padding(.bottom, model.showAll ? 140 : max(140, viewportHeight - 120))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            .padding(.bottom, bottomRoom)
             .coordinateSpace(.named(DayCards.page))
             // Marks gliding up to the line, over everything on the page.
             .overlay(alignment: .topLeading) { HorizonFlightsLayer(flights: flights, model: model, look: look) }
@@ -98,6 +99,8 @@ struct DayView: View {
             // Measured without the keyboard, so the room doesn't shrink as it rises.
             if new > viewportHeight { viewportHeight = new }
         }
+        // A page that fits doesn't move, either way.
+        .scrollBounceBehavior(.basedOnSize)
         // One centred column on wide screens; the sky stays edge to edge.
         .readableColumn()
         .background(alignment: .top) { HorizonView(scroll: scroll, followsDay: true).ignoresSafeArea(edges: [.top, .horizontal]) }
@@ -223,12 +226,14 @@ struct DayView: View {
             }
             return
         }
-        let landing = landingOffset(for: key)
+        let to = landingOffset(for: key)
         Motion.animate(reduceMotion, Motion.open) {
             model.active = key
             model.noneOpen = false
-            if let landing {
-                scrollPosition.scrollTo(y: landing)
+            // Room for the glide arrives with it (see `bottomRoom`).
+            landing = to ?? viewportHeight
+            if let to {
+                scrollPosition.scrollTo(y: to)
             } else {
                 scrollPosition.scrollTo(id: key, anchor: .top)
             }
@@ -259,6 +264,7 @@ struct DayView: View {
                 model.collapsedInAll.insert(key)
             } else {
                 model.noneOpen = true
+                landing = 0
                 scrollPosition.scrollTo(edge: .top)
             }
         }
@@ -273,6 +279,15 @@ struct DayView: View {
     }
 
     private var focusedText: String? { focus.map(text) }
+
+    /// Room below the last card: only what an opened card needs to glide up
+    /// to the top (without it the glide stops short and the keyboard finishes
+    /// the job with a second scroll). A page that fits, with nothing opened
+    /// or opened in place, has none to scroll into.
+    private var bottomRoom: CGFloat {
+        if model.showAll { return 140 }
+        return max(40, landing + viewportHeight - contentHeight)
+    }
 
     private func isEmpty(_ field: DayFocus) -> Bool {
         text(field).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
