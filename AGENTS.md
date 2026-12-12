@@ -120,7 +120,9 @@ keep the `js` service running or `npm run build`).
   `EntryRenewal` on a page). `every_n_days` 1 = every day; N = once in each
   N-day window on a hashed random day (`Renewals::Schedule`). Today's page
   follows Settings (`Renewals::Sync` on every GET of today; finished ones stay);
-  past pages are snapshots.
+  past pages are snapshots. A renewal can carry ideas (`renewals.inspirations`);
+  each time it lands on a page one is picked (`Renewals::Inspiration`, a
+  shuffle bag over earlier pages) and kept on the row (`entry_renewals.inspiration`).
 - **The day's horizon** (`components/Horizon.tsx`) is one line under the date
   with a place for every renewal and every question (not the notes card).
   Finishing one turns its circle into the hour's mark (sun at dawn, flower
