@@ -333,10 +333,11 @@ private struct StopAtLastCard: ScrollTargetBehavior {
     let insets: EdgeInsets
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        // In content offsets, where the top of the page is -insets.top.
+        // In content offsets, where the top of the page is -insets.top
+        // (the landing is one already, as `scrollTo(y:)` takes).
         let lastCard = context.contentSize.height - room - context.containerSize.height + insets.bottom
         var limit = lastCard
-        if let landing { limit = max(limit, landing - insets.top) }
+        if let landing { limit = max(limit, landing) }
         limit = max(limit, -insets.top)
         if target.rect.minY > limit + 1 { target.rect.origin.y = limit }
     }

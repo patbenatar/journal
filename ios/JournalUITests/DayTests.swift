@@ -130,8 +130,10 @@ final class DayTests: JournalUITestCase {
         app.swipeUp(velocity: .fast)
         app.swipeUp(velocity: .fast)
         sleep(2)
-        let screen = app.windows.firstMatch.frame.maxY
-        XCTAssertGreaterThan(last.frame.maxY, screen - 200, "no empty page below the last card")
+        // It ends with the open card at the top, never scrolled on past it.
+        let barBottom = app.navigationBars.firstMatch.frame.maxY
+        XCTAssertGreaterThanOrEqual(el(app, "prompt-card-2").frame.minY, barBottom - 1, "no empty page below the last card")
+        XCTAssertTrue(last.isHittable)
     }
 
     func testOpeningAnAnsweredCardLandsOnItsTopWithoutTheKeyboard() {
