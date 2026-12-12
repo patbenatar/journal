@@ -185,5 +185,8 @@ private struct ScenarioTransport: APITransport {
         #expect(RenewalIdeasView.clean("[ ] Light a candle") == "Light a candle")
         #expect(RenewalIdeasView.clean("1990s photos") == "1990s photos")
         #expect(RenewalIdeasView.clean("-not a marker") == "-not a marker")
+        #expect(RenewalIdeasView.clean("* Light a candle") == "Light a candle")
+        #expect(RenewalIdeasView.clean("*Light a candle") == "Light a candle")
+        #expect(RenewalIdeasView.clean("•Walk the old route") == "Walk the old route")
     }
 }

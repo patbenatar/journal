@@ -14,8 +14,10 @@ type Idea = { key: number; text: string }
 let nextKey = 1
 const toIdeas = (texts: string[]): Idea[] => texts.map((text) => ({ key: nextKey++, text }))
 
-// List markers a pasted list may carry: "- ", "• ", "1. ", "2) ", "[ ] "…
-const MARKER = /^\s*(?:[-*•‣◦▪–—]|\d{1,3}[.)]|\[[ xX]?\]|[☐☑✓✔])\s+/
+// List markers a pasted list may carry: "- ", "1. ", "2) ", "[ ] ", and
+// bullets ("*", "•"…) even with no space after them. A dash needs its space,
+// so an idea that starts with one keeps it.
+const MARKER = /^\s*(?:(?:[-–—]|\d{1,3}[.)]|\[[ xX]?\])\s+|[*•‣◦▪☐☑✓✔]+\s*)/
 
 export function splitIdeas(text: string): string[] {
   return text

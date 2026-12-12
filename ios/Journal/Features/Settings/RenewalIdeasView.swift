@@ -87,9 +87,10 @@ struct RenewalIdeasView: View {
         model.setRenewalIdeas(renewal.id, ideas.map(\.text))
     }
 
-    /// One line of a pasted list, without its marker ("- ", "• ", "1. ", "[ ] "…).
+    /// One line of a pasted list, without its marker ("- ", "1. ", "[ ] ", and
+    /// bullets like "*" or "•" even with no space after them).
     static func clean(_ line: String) -> String {
-        let marker = /^\s*(?:[-*•‣◦▪–—]|\d{1,3}[.)]|\[[ xX]?\]|[☐☑✓✔])\s+/
+        let marker = /^\s*(?:(?:[-–—]|\d{1,3}[.)]|\[[ xX]?\])\s+|[*•‣◦▪☐☑✓✔]+\s*)/
         return line.replacing(marker, with: "").trimmingCharacters(in: .whitespaces)
     }
 }

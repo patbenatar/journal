@@ -154,7 +154,7 @@ class RenewalsTest < ApplicationSystemTestCase
       find_field("Idea").send_keys(:enter)
       assert_selector "[data-testid=idea]", count: 2
       # Pasting a list from Notes splits it, one idea a line, markers dropped.
-      paste_into all("textarea[aria-label=Idea]").last, "- Write them a letter\n- Play our song\n\n• Sit by the water\n"
+      paste_into all("textarea[aria-label=Idea]").last, "- Write them a letter\n* Play our song\n\n•Sit by the water\n"
       assert_selector "[data-testid=idea]", count: 4
       assert_equal [ "Look through old photos", "Write them a letter", "Play our song", "Sit by the water" ], all("textarea[aria-label=Idea]").map(&:value)
       all("[aria-label='Remove idea']")[1].click
