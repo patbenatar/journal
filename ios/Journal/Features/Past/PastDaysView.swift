@@ -35,6 +35,7 @@ struct PastDaysView: View {
                             .font(.serif(17))
                             .foregroundStyle(Color.soft)
                             .textCase(nil)
+                            .accessibilityIdentifier("past-month")
                     }
                 }
                 if loadingMore {
