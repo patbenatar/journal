@@ -239,12 +239,15 @@ struct DayView: View {
 
     private func focusSoon(_ field: DayFocus) {
         Task {
-            // A focus request made before the field exists is dropped, so
-            // keep asking until the cursor is really there.
+            // A focus request made before the field exists (or while it's
+            // still settling) is dropped, even though `focus` reads back as
+            // set, so keep asking until a text view really has the cursor.
             for _ in 0..<25 {
                 focus = field
-                if focus == field { break }
-                try? await Task.sleep(for: .milliseconds(40))
+                try? await Task.sleep(for: .milliseconds(60))
+                guard focus == field || focus == nil else { return }
+                if focus == field, UIResponder.current is UITextView { break }
+                focus = nil
             }
         }
     }
