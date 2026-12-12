@@ -171,6 +171,10 @@ final class DayTests: JournalUITestCase {
         snap("day-all-folded")
         app.buttons["stacked-prompt-2"].tap()
         XCTAssertTrue(el(app, "prompt-card-2").waitForExistence(timeout: 5), "a folded pile still opens")
+        sleep(1)
+        let barBottom = app.navigationBars.firstMatch.frame.maxY
+        XCTAssertLessThan(el(app, "prompt-card-2").frame.minY, barBottom + 40, "and its card glides up to the top")
+        XCTAssertGreaterThanOrEqual(el(app, "prompt-card-2").frame.minY, barBottom - 1)
 
         // With every card open, only the tapped one folds.
         app.buttons["toggle-view"].tap()

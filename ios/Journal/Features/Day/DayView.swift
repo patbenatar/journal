@@ -276,15 +276,14 @@ struct DayView: View {
 
     private var focusedText: String? { focus.map(text) }
 
-    /// Room below the last card, so an open card can glide up to the top
+    /// Room below the last card, so an opened card can glide up to the top
     /// even on a short page (without it the glide stops short and the
-    /// keyboard finishes the job with a second scroll). It has to be there
-    /// before the glide starts, while any card is open: added with the glide,
-    /// the keyboard going down pulls the page back. With every card folded,
-    /// a page that fits has none to scroll into.
+    /// keyboard finishes the job with a second scroll). It's always there,
+    /// even with every card folded: added with the glide, the page has
+    /// nowhere to go and doesn't move. It's never somewhere to scroll into:
+    /// `StopAtLastCard` ends every scroll before it.
     private var bottomRoom: CGFloat {
-        if model.showAll { return 140 }
-        return model.noneOpen ? 40 : max(140, viewportHeight - 120)
+        model.showAll ? 140 : max(140, viewportHeight - 120)
     }
 
     /// Where the open card sits at the top of the page, when one is open:
