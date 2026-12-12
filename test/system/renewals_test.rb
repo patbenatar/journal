@@ -140,4 +140,44 @@ class RenewalsTest < ApplicationSystemTestCase
     assert_selector "[data-testid=day-page]"
     assert_no_selector "[data-testid=renewals]"
   end
+
+  test "giving a renewal ideas, pasting a list, and getting one on the page" do
+    user = create_user
+    grieve = user.renewals.create!(name: "Active grieving")
+    sign_in_as(user)
+    go_to "Settings"
+
+    within "[data-testid=renewal-setting]" do
+      find("[data-testid=add-idea]").click
+      fill_in "Idea", with: "Look through old photos"
+      # Enter starts the next idea.
+      find_field("Idea").send_keys(:enter)
+      assert_selector "[data-testid=idea]", count: 2
+      # Pasting a list from Notes splits it, one idea a line, markers dropped.
+      paste_into all("textarea[aria-label=Idea]").last, "- Write them a letter\n- Play our song\n\n• Sit by the water\n"
+      assert_selector "[data-testid=idea]", count: 4
+      assert_equal [ "Look through old photos", "Write them a letter", "Play our song", "Sit by the water" ], all("textarea[aria-label=Idea]").map(&:value)
+      all("[aria-label='Remove idea']")[1].click
+      assert_selector "[data-testid=idea]", count: 3
+      assert_button "3 ideas"
+    end
+    assert_saved
+    assert_equal [ "Look through old photos", "Play our song", "Sit by the water" ], grieve.reload.inspirations
+
+    visit "/"
+    idea = find("[data-testid=renewal-idea]").text
+    assert_includes grieve.inspirations, idea
+  end
+
+  private
+
+  def paste_into(field, text)
+    field.click
+    page.execute_script(<<~JS, field.native, text)
+      const [el, text] = arguments
+      const data = new DataTransfer()
+      data.setData("text/plain", text)
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+    JS
+  end
 end

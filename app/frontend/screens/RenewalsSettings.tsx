@@ -3,6 +3,7 @@ import { api, type Renewal } from "../lib/api"
 import { parseIso, todayIso } from "../lib/dates"
 import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
+import { RenewalIdeas } from "../components/RenewalIdeas"
 import { ChevronDown, ChevronUp, Minus, Plus, Trash } from "../components/Icons"
 
 // Settings → Renewals: small things to do for yourself, every day or now and
@@ -147,6 +148,7 @@ function RenewalRow({ renewal, first, last, focus, onName, onEvery, onMove, onRe
           {next === todayIso() ? "Due today" : `Next on ${parseIso(next).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`}
         </p>
       )}
+      <RenewalIdeas renewalId={renewal.id} initial={renewal.inspirations} />
     </li>
   )
 }

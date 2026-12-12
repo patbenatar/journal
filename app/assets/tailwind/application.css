@@ -212,9 +212,19 @@ button.hz-line { cursor: pointer; }
 .rn-list { display: flex; flex-direction: column; margin-bottom: 14px; padding-left: 8px; }
 /* The renewals' circles share a left edge with the question cards' (cards reach into the gutter). */
 @media (min-width: 48rem) { .rn-list { padding-left: 4px; } }
-.rn-row { display: flex; align-items: center; gap: 14px; width: 100%; height: 42px; overflow: hidden; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; transition: height 450ms cubic-bezier(.3, .7, .2, 1), opacity 300ms; }
+/* Rows fold away by their grid row (0fr), so one that wraps an idea folds as smoothly as a one-liner. */
+.rn-row { display: grid; grid-template-rows: 1fr; width: 100%; text-align: left; font-size: 15px; color: var(--ink); cursor: pointer; transition: grid-template-rows 450ms cubic-bezier(.3, .7, .2, 1), opacity 300ms; }
+.rn-row > .rn-clip { min-height: 0; overflow: hidden; }
+.rn-in { display: flex; align-items: center; gap: 14px; min-height: 42px; }
 .rn-row[data-done] { color: var(--soft); }
-.rn-row.rn-leaving { height: 0; opacity: 0; }
+.rn-row.rn-leaving { grid-template-rows: 0fr; opacity: 0; }
+.rn-text { min-width: 0; flex: 1; }
+.rn-text .rn-name { display: block; }
+/* The idea picked for the day: the user's own words, so the writing face. */
+.rn-idea { display: block; padding-bottom: 8px; margin-top: -1px; font-family: var(--font-serif); font-size: 14px; line-height: 1.45; color: var(--soft); }
+.rn-has-idea .rn-in { align-items: flex-start; }
+.rn-has-idea .rn-box { margin-top: 10px; }
+.rn-has-idea .rn-name { padding-top: 11px; }
 .rn-box { position: relative; width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
 /* A folded question's small circle; its mark overflows the 9px box. */
 .rn-box-sm { width: 9px; height: 9px; }

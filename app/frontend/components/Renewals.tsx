@@ -59,24 +59,31 @@ export function Renewals({ renewals, onChange }: { renewals: EntryRenewal[]; onC
           <button
             key={r.id}
             type="button"
-            className={`rn-row ${leaving.has(r.id) ? "rn-leaving" : ""}`}
+            className={`rn-row ${r.inspiration ? "rn-has-idea" : ""} ${leaving.has(r.id) ? "rn-leaving" : ""}`}
             data-testid="renewal"
             data-done={r.done || undefined}
-            aria-label={r.done ? `${r.name}, done. Undo` : `Mark done: ${r.name}`}
+            aria-label={`${r.done ? `${r.name}, done. Undo` : `Mark done: ${r.name}`}${r.inspiration ? `. ${r.inspiration}` : ""}`}
             onClick={(e) => (r.done ? !inFlight && undo(r) : complete(r, e.currentTarget))}
           >
-            <span className="rn-box" data-box>
-              {r.done ? (
-                <span className={inFlight ? "rn-tok rn-pop" : "rn-tok"}>
-                  <Mark period={period} size={BOX} />
+            <span className="rn-clip">
+              <span className="rn-in">
+                <span className="rn-box" data-box>
+                  {r.done ? (
+                    <span className={inFlight ? "rn-tok rn-pop" : "rn-tok"}>
+                      <Mark period={period} size={BOX} />
+                    </span>
+                  ) : (
+                    <span className="rn-ring" />
+                  )}
                 </span>
-              ) : (
-                <span className="rn-ring" />
-              )}
-            </span>
-            <span className="rn-name">
-              {r.name}
-              {r.every_n_days > 1 && <Occasional />}
+                <span className="rn-text">
+                  <span className="rn-name">
+                    {r.name}
+                    {r.every_n_days > 1 && <Occasional />}
+                  </span>
+                  {r.inspiration && <span className="rn-idea" data-testid="renewal-idea">{r.inspiration}</span>}
+                </span>
+              </span>
             </span>
           </button>
         )
