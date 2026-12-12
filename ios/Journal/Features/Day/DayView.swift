@@ -97,8 +97,6 @@ struct DayView: View {
             // Measured without the keyboard, so the room doesn't shrink as it rises.
             if new > viewportHeight { viewportHeight = new }
         }
-        // A page that fits doesn't move, either way.
-        .scrollBounceBehavior(.basedOnSize)
         // One centred column on wide screens; the sky stays edge to edge.
         .readableColumn()
         .background(alignment: .top) { HorizonView(scroll: scroll, followsDay: true).ignoresSafeArea(edges: [.top, .horizontal]) }
