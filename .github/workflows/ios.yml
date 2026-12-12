@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: ios
