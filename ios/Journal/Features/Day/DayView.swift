@@ -34,9 +34,6 @@ struct DayView: View {
     @State private var titleHidden = false
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var viewportHeight: CGFloat = 0
-    /// A card was opened by a tap and glides up to the top (until the page
-    /// folds back into one pile).
-    @State private var gliding = false
     /// The hour the page's colours follow; moves on every minute.
     @State private var hour = Sky.hour()
     @Environment(\.colorScheme) private var scheme
@@ -226,8 +223,6 @@ struct DayView: View {
         Motion.animate(reduceMotion, Motion.open) {
             model.active = key
             model.noneOpen = false
-            // Room for the glide arrives with it (see `bottomRoom`).
-            gliding = true
             if let to {
                 scrollPosition.scrollTo(y: to)
             } else {
@@ -260,7 +255,6 @@ struct DayView: View {
                 model.collapsedInAll.insert(key)
             } else {
                 model.noneOpen = true
-                gliding = false
                 scrollPosition.scrollTo(edge: .top)
             }
         }
@@ -276,13 +270,15 @@ struct DayView: View {
 
     private var focusedText: String? { focus.map(text) }
 
-    /// Room below the last card, so an opened card can glide up to the top
+    /// Room below the last card, so an open card can glide up to the top
     /// even on a short page (without it the glide stops short and the
-    /// keyboard finishes the job with a second scroll). With nothing opened,
+    /// keyboard finishes the job with a second scroll). It has to be there
+    /// before the glide starts, while any card is open: added with the glide,
+    /// the keyboard going down pulls the page back. With every card folded,
     /// a page that fits has none to scroll into.
     private var bottomRoom: CGFloat {
         if model.showAll { return 140 }
-        return gliding ? max(140, viewportHeight - 120) : 40
+        return model.noneOpen ? 40 : max(140, viewportHeight - 120)
     }
 
     private func isEmpty(_ field: DayFocus) -> Bool {
