@@ -89,8 +89,6 @@ struct DayView: View {
             // Only the page scrolls, never the writing inside a card.
             .background(PageOwnsScrolling())
         }
-        // One centred column on wide screens; the sky stays edge to edge.
-        .readableColumn()
         .scrollPosition($scrollPosition)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [scroll] _, new in
@@ -100,6 +98,8 @@ struct DayView: View {
             // Measured without the keyboard, so the room doesn't shrink as it rises.
             if new > viewportHeight { viewportHeight = new }
         }
+        // One centred column on wide screens; the sky stays edge to edge.
+        .readableColumn()
         .background(alignment: .top) { HorizonView(scroll: scroll, followsDay: true).ignoresSafeArea(edges: [.top, .horizontal]) }
         .background(palette.base.ignoresSafeArea())
         .environment(\.dayPalette, palette)

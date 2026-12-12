@@ -106,20 +106,31 @@ enum Motion {
 enum Column {
     static let width: CGFloat = 620
 
-    /// The side margin that centres a column in `container` points.
-    static func margin(_ container: CGFloat, minimum: CGFloat = 0) -> CGFloat {
-        max(minimum, (container - width) / 2)
+    /// The side margins that centre a column on a screen `container` points
+    /// wide, always clear of the safe area at each side (the Duo's toolbar
+    /// column, a phone's camera in landscape) by at least `minimum`.
+    static func margins(_ container: CGFloat, insets: EdgeInsets, minimum: CGFloat = 0) -> (leading: CGFloat, trailing: CGFloat) {
+        let centred = (container - width) / 2
+        return (max(insets.leading + minimum, centred), max(insets.trailing + minimum, centred))
     }
 }
 
+/// The scroll view runs under the side safe areas and keeps its content out
+/// of them itself, so a List's rows, dividers and headers all share one edge
+/// (left to the safe area, a List draws dividers past its rows). The reader
+/// itself respects the safe area, so its proxy reports the real insets.
 private struct ReadableColumn: ViewModifier {
     let minimum: CGFloat
-    @State private var container: CGFloat = 0
 
     func body(content: Content) -> some View {
-        content
-            .contentMargins(.horizontal, Column.margin(container, minimum: minimum), for: .scrollContent)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { container = $0 }
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let m = Column.margins(proxy.size.width + insets.leading + insets.trailing, insets: insets, minimum: minimum)
+            content
+                .contentMargins(.leading, m.leading, for: .scrollContent)
+                .contentMargins(.trailing, m.trailing, for: .scrollContent)
+                .ignoresSafeArea(.container, edges: .horizontal)
+        }
     }
 }
 
