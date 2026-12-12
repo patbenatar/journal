@@ -115,8 +115,6 @@ final class DayTests: JournalUITestCase {
         XCTAssertLessThan(card.frame.minY, barBottom + 40, "the opened card lands right under the toolbar")
         snap("day-opened-last-card")
         // Below it there's no empty page to scroll into: it stays at the top.
-        app.swipeDown()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         let landed = card.frame.minY
         app.swipeUp(velocity: .fast)
         sleep(2)

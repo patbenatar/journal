@@ -39,6 +39,9 @@ struct DayView: View {
     /// The scroll view's top and bottom insets as they are now (the bottom
     /// one grows with the keyboard).
     @State private var insets = EdgeInsets()
+    /// Where the open card lands, shared with the scroll stop so a glide
+    /// started in the same moment as the card opens isn't held to the old one.
+    @State private var stop = ScrollStop()
     /// The hour the page's colours follow; moves on every minute.
     @State private var hour = Sky.hour()
     @Environment(\.colorScheme) private var scheme
@@ -90,7 +93,8 @@ struct DayView: View {
             .background(PageOwnsScrolling())
         }
         .scrollPosition($scrollPosition)
-        .scrollTargetBehavior(StopAtLastCard(room: bottomRoom, landing: openLanding, insets: insets))
+        .scrollTargetBehavior(StopAtLastCard(room: bottomRoom, stop: stop, insets: insets))
+        .onChange(of: openLanding, initial: true) { _, new in stop.landing = new }
         .onScrollGeometryChange(for: EdgeInsets.self) { $0.contentInsets } action: { _, new in insets = new }
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [scroll] _, new in
@@ -223,6 +227,8 @@ struct DayView: View {
             return
         }
         let to = landingOffset(for: key)
+        // Tell the scroll stop before the glide asks it where it may go.
+        stop.landing = to ?? .greatestFiniteMagnitude
         Motion.animate(reduceMotion, Motion.open) {
             model.active = key
             model.noneOpen = false
@@ -261,6 +267,7 @@ struct DayView: View {
                 model.collapsedInAll.insert(key)
             } else {
                 model.noneOpen = true
+                stop.landing = nil
                 scrollPosition.scrollTo(edge: .top)
             }
         }
@@ -329,9 +336,13 @@ enum CardMode { case open, stacked, all }
 /// top (see `bottomRoom`), not to be scrolled into: a fling or drag that
 /// would end in it ends with the open card at the top, or with the last card
 /// at the bottom of the screen if that's further down.
+private final class ScrollStop {
+    var landing: CGFloat?
+}
+
 private struct StopAtLastCard: ScrollTargetBehavior {
     let room: CGFloat
-    let landing: CGFloat?
+    let stop: ScrollStop
     let insets: EdgeInsets
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
@@ -339,7 +350,7 @@ private struct StopAtLastCard: ScrollTargetBehavior {
         // (the landing is one already, as `scrollTo(y:)` takes).
         let lastCard = context.contentSize.height - room - context.containerSize.height + insets.bottom
         var limit = lastCard
-        if let landing { limit = max(limit, landing) }
+        if let landing = stop.landing { limit = max(limit, landing) }
         limit = max(limit, -insets.top)
         if target.rect.minY > limit + 1 { target.rect.origin.y = limit }
     }
