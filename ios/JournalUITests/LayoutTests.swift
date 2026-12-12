@@ -18,12 +18,14 @@ final class LayoutTests: JournalUITestCase {
     }
 
     /// A sideways swipe must leave the page where it is: it only scrolls up
-    /// and down, whatever the safe areas at its sides.
-    private func assertNoSidewaysScroll(_ app: XCUIApplication, _ anchor: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    /// and down, whatever the safe areas at its sides. Only a screen at the
+    /// root takes a swipe to the right: anywhere else that's the way back.
+    private func assertNoSidewaysScroll(_ app: XCUIApplication, _ anchor: XCUIElement, root: Bool = true, file: StaticString = #filePath, line: UInt = #line) {
         let before = anchor.frame.minX
         anchor.swipeLeft()
         sleep(1)
         XCTAssertEqual(anchor.frame.minX, before, accuracy: 1, "a sideways swipe moved the page", file: file, line: line)
+        guard root else { return }
         anchor.swipeRight()
         sleep(1)
         XCTAssertEqual(anchor.frame.minX, before, accuracy: 1, "a sideways swipe moved the page", file: file, line: line)
@@ -69,7 +71,7 @@ final class LayoutTests: JournalUITestCase {
         let app = launch(["-ui-route", "past"])
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'past-day-'")).firstMatch.waitForExistence(timeout: 10))
         shot("6-past-days")
-        assertNoSidewaysScroll(app, app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'past-day-'")).firstMatch)
+        assertNoSidewaysScroll(app, app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'past-day-'")).firstMatch, root: false)
     }
 
     func testSettings() {
