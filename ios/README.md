@@ -47,6 +47,23 @@ The web app's "still water" design, made native:
   Day-page views read it from `@Environment(\.dayPalette)`; everything else
   keeps the fixed palette. Tests check WCAG AA at every hour, both modes.
 
+## Screen sizes
+
+One layout for every iPhone, the iPhone Duo and iPad, portrait and landscape:
+
+- Every screen is one centred column, 620pt at most (`Column` and
+  `readableColumn` in `Design/Theme.swift`). The sky runs edge to edge,
+  under the side safe areas and the Duo's toolbar column.
+- Lists (Past days, Settings) use `readableList`: they run under the side
+  safe areas and set their own margins, so rows, dividers and headers keep
+  clear of the Duo's toolbar column. Nothing scrolls sideways.
+- The day page has room below the last card only while a card is open, so
+  that card can glide up to the top. With every card folded, a page that
+  fits has nowhere to scroll.
+- The `layouts` CI job screenshots the main screens on an iPhone Duo, iPad
+  mini, iPad Pro (landscape) and an iPhone on its side, and checks that a
+  sideways swipe moves nothing.
+
 ## Name
 
 Apple reserves "Journal" (its own app), so the bundle and display name are
