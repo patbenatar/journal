@@ -227,19 +227,24 @@ struct DayView: View {
             return
         }
         let to = landingOffset(for: key)
-        Motion.animate(reduceMotion, Motion.open) {
-            model.active = key
-            model.noneOpen = false
-            // Room for the glide arrives with it (see `bottomRoom`).
-            landing = to ?? viewportHeight
-            if let to {
-                scrollPosition.scrollTo(y: to)
-            } else {
-                scrollPosition.scrollTo(id: key, anchor: .top)
+        // Room for the glide goes in first (see `bottomRoom`), and the glide
+        // waits a turn for it to be laid out: scrolled in the same update,
+        // the page can't reach that far yet and stops short. The room only
+        // grows while cards are open, so it never shrinks under a glide.
+        landing = max(landing, to ?? viewportHeight)
+        DispatchQueue.main.async {
+            Motion.animate(reduceMotion, Motion.open) {
+                model.active = key
+                model.noneOpen = false
+                if let to {
+                    scrollPosition.scrollTo(y: to)
+                } else {
+                    scrollPosition.scrollTo(id: key, anchor: .top)
+                }
+            } completion: {
+                guard autofocus, model.active == key, !model.noneOpen else { return }
+                focusSoon(field)
             }
-        } completion: {
-            guard autofocus, model.active == key, !model.noneOpen else { return }
-            focusSoon(field)
         }
     }
 
