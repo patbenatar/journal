@@ -58,14 +58,15 @@ actor FixtureStore {
             ["id": 41, "name": "Walk outside", "every_n_days": 1, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
             ["id": 42, "name": "Stretch for ten minutes", "every_n_days": 1, "done": true, "completed_at": earlier],
             ["id": 43, "name": "Read before bed", "every_n_days": 1, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
-            ["id": 44, "name": "Call someone I love", "every_n_days": 3, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
+            ["id": 44, "name": "Call someone I love", "inspiration": "Your sister, about nothing in particular", "every_n_days": 3, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
         ]
         let soon = { (days: Int) in DayDate(Date()).adding(days: days).iso }
         renewals = scenario == "no-renewals" ? [] : [
-            ["id": 31, "name": "Walk outside", "every_n_days": 1, "position": 0, "upcoming": []],
-            ["id": 32, "name": "Stretch for ten minutes", "every_n_days": 1, "position": 1, "upcoming": []],
-            ["id": 33, "name": "Read before bed", "every_n_days": 1, "position": 2, "upcoming": []],
-            ["id": 34, "name": "Call someone I love", "every_n_days": 3, "position": 3, "upcoming": [soon(0), soon(4), soon(6)]],
+            ["id": 31, "name": "Walk outside", "every_n_days": 1, "position": 0, "upcoming": [], "inspirations": []],
+            ["id": 32, "name": "Stretch for ten minutes", "every_n_days": 1, "position": 1, "upcoming": [], "inspirations": []],
+            ["id": 33, "name": "Read before bed", "every_n_days": 1, "position": 2, "upcoming": [], "inspirations": []],
+            ["id": 34, "name": "Call someone I love", "every_n_days": 3, "position": 3, "upcoming": [soon(0), soon(4), soon(6)],
+             "inspirations": ["Your sister, about nothing in particular", "An old friend you miss", "Grandma, just to hear her voice"]],
         ]
         today = [
             "date": todayIso,
@@ -189,7 +190,7 @@ actor FixtureStore {
             nextId += 1
             let fields = body["renewal"] as? [String: Any] ?? [:]
             let renewal: [String: Any] = ["id": nextId, "name": fields["name"] ?? "", "every_n_days": fields["every_n_days"] ?? 1,
-                                          "position": renewals.count, "upcoming": []]
+                                          "position": renewals.count, "upcoming": [], "inspirations": []]
             renewals.append(renewal)
             return json(renewal, status: 201)
         case ("PATCH", "renewals/:id"):

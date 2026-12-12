@@ -45,7 +45,8 @@ struct RenewalsSection: View {
     private func row(_ renewal: EntryRenewal) -> some View {
         let key = HorizonKey.renewal(renewal.id)
         return Button { tap(renewal) } label: {
-            HStack(spacing: 14) {
+            // Top-aligned, so with an idea below the name the circle stays with the name.
+            HStack(alignment: .top, spacing: 14) {
                 ZStack {
                     Circle()
                         .strokeBorder(palette.faint, lineWidth: 1.5)
@@ -63,27 +64,44 @@ struct RenewalsSection: View {
                     return CGPoint(x: f.midX, y: f.midY)
                 } action: { flights.boxes[key] = $0 }
 
-                HStack(spacing: 7) {
-                    Text(renewal.name)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    if renewal.occasional { OccasionalSparkle(color: look.ink.line) }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 7) {
+                        Text(renewal.name)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if renewal.occasional { OccasionalSparkle(color: look.ink.line) }
+                    }
+                    .font(.system(size: 15, weight: .light))
+                    .foregroundStyle(renewal.done ? palette.soft : palette.ink)
+                    .frame(minHeight: 22)
+                    // The idea picked for the day: the writer's own words, so the serif.
+                    if let idea = renewal.inspiration {
+                        Text(idea)
+                            .font(.serif(14))
+                            .foregroundStyle(palette.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("renewal-idea-\(renewal.id)")
+                    }
                 }
-                .font(.system(size: 15, weight: .light))
-                .foregroundStyle(renewal.done ? palette.soft : palette.ink)
                 Spacer(minLength: 0)
             }
-            .frame(height: 42)
+            .padding(.vertical, renewal.inspiration == nil ? 0 : 9)
+            .frame(minHeight: 42)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(flights.inFlight.contains(key) || leaving.contains(renewal.id))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(renewal.occasional ? "\(renewal.name), now and then" : renewal.name)
+        .accessibilityLabel(label(renewal))
         .accessibilityValue(renewal.done ? "Done" : "Not done yet")
         .accessibilityHint(renewal.done ? "Undoes it" : "Marks it done")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("renewal-\(renewal.id)")
+    }
+
+    private func label(_ renewal: EntryRenewal) -> String {
+        let name = renewal.occasional ? "\(renewal.name), now and then" : renewal.name
+        return renewal.inspiration.map { "\(name). \($0)" } ?? name
     }
 
     private func tap(_ renewal: EntryRenewal) {

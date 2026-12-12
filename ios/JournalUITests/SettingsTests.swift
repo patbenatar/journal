@@ -73,4 +73,28 @@ final class SettingsTests: JournalUITestCase {
         XCTAssertTrue(app.staticTexts["Next: tomorrow"].waitForExistence(timeout: 5))
         snap("settings-renewals")
     }
+
+    func testARenewalsIdeas() {
+        let app = openSettings()
+        let open = app.buttons["renewal-ideas-34"]
+        reveal(open, in: app)
+        XCTAssertEqual(open.label, "3 ideas")
+        open.tap()
+        XCTAssertTrue(el(app, "idea-2").waitForExistence(timeout: 5), "the ideas are listed")
+        app.buttons["add-idea"].tap()
+        let fresh = el(app, "idea-3")
+        XCTAssertTrue(fresh.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new idea takes the cursor")
+        dismissKeyboardTip(app)
+        // Return starts the next idea, and lines that arrive together split up.
+        fresh.typeText("A cousin\n")
+        let next = el(app, "idea-4")
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "Return starts another idea")
+        XCTAssertTrue(waitForValue(fresh, "A cousin"))
+        snap("settings-renewal-ideas")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["renewal-ideas-34"].waitForExistence(timeout: 5))
+        let counted = expectation(for: NSPredicate(format: "label == '4 ideas'"), evaluatedWith: app.buttons["renewal-ideas-34"])
+        XCTAssertEqual(XCTWaiter().wait(for: [counted], timeout: 5), .completed, "the count follows")
+    }
 }

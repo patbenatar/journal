@@ -97,6 +97,14 @@ final class RenewalsTests: JournalUITestCase {
         XCTAssertTrue(again.buttons["renewal-42"].waitForExistence(timeout: 10), "the open list is remembered")
     }
 
+    func testARenewalBringsItsIdea() {
+        let app = waitForToday(launch())
+        let idea = el(app, "renewal-idea-44")
+        XCTAssertTrue(idea.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["renewal-44"].label.contains("Your sister, about nothing in particular"))
+        snap("renewals-idea")
+    }
+
     func testFinishingTheDay() {
         let app = waitForToday(launch(hour: 7))
         for id in [41, 43, 44] {

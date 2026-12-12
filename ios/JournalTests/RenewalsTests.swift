@@ -176,3 +176,14 @@ private struct ScenarioTransport: APITransport {
         await store.respond(to: request)
     }
 }
+
+@Suite struct RenewalIdeasTests {
+    @Test func aPastedListLosesItsMarkers() {
+        #expect(RenewalIdeasView.clean("- Write them a letter") == "Write them a letter")
+        #expect(RenewalIdeasView.clean("  • Play our song ") == "Play our song")
+        #expect(RenewalIdeasView.clean("12. Sit by the water") == "Sit by the water")
+        #expect(RenewalIdeasView.clean("[ ] Light a candle") == "Light a candle")
+        #expect(RenewalIdeasView.clean("1990s photos") == "1990s photos")
+        #expect(RenewalIdeasView.clean("-not a marker") == "-not a marker")
+    }
+}

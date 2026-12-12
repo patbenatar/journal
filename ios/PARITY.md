@@ -40,6 +40,8 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] A past page keeps its line; its marks follow when the last thing was done
 - [x][x] Reduce Motion: no flight, instant states, the finale already there
 - [x][x] Settings: add, rename (autosaved), remove, reorder; every day, or now and then (once every 2–30 days) with when it's next due
+- [x][x] Ideas for a renewal: one per field (autosaved as a list), Return starts the next, pasting several lines splits them into one idea each (list markers dropped); each time the renewal comes up, one idea is picked at random (none repeats until all have come up) and shown under its name
+  - Web: the ideas open under the renewal in Settings; Backspace in an empty idea removes it. iOS: they open on their own screen; swipe one to remove it.
 
 ## Past days
 - [x][x] Pages by month, newest first, with excerpt and counts; load more

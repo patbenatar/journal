@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var copied: String?
     @FocusState private var focusedTemplate: Int?
     @FocusState private var focusedRenewal: Int?
+    /// The renewal whose ideas are open.
+    @State private var ideasFor: Int?
 
     static let scheduledTask = "Every morning, use my Journal app: call get_todays_questions, then write one fresh journaling question for each open slot, following that slot's instructions and drawing on what you know about me and what I've been working through lately. Don't repeat recent questions. Save them with submit_todays_questions, then reply with one word: Done."
 
@@ -94,6 +96,11 @@ struct SettingsView: View {
         .readableList()
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        .navigationDestination(item: $ideasFor) { id in
+            if let renewal = model.renewals?.first(where: { $0.id == id }) {
+                RenewalIdeasView(model: model, renewal: renewal)
+            }
+        }
         .onChange(of: model.focusTemplate) { _, id in
             guard let id else { return }
             focusedTemplate = id
@@ -198,8 +205,27 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("renewal-every-\(renewal.id)")
             }
+            // Borderless, so only the button opens the ideas, not the whole row.
+            Button { ideasFor = renewal.id } label: {
+                HStack(spacing: 6) {
+                    Text(ideasLabel(renewal.inspirations))
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
+                }
+                .font(.system(size: 15))
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("renewal-ideas-\(renewal.id)")
         }
         .padding(.vertical, 6)
+    }
+
+    private func ideasLabel(_ ideas: [String]) -> String {
+        let count = ideas.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+        switch count {
+        case 0: return "Add ideas"
+        case 1: return "1 idea"
+        default: return "\(count) ideas"
+        }
     }
 
     private func nextLabel(_ day: DayDate) -> String {

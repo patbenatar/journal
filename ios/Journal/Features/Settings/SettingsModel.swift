@@ -71,7 +71,7 @@ final class SettingsModel {
     // MARK: Renewals
 
     private struct RenewalBody: Encodable {
-        struct Fields: Encodable { var name: String?; var everyNDays: Int? }
+        struct Fields: Encodable { var name: String?; var everyNDays: Int?; var inspirations: [String]? }
         let renewal: Fields
     }
 
@@ -90,6 +90,21 @@ final class SettingsModel {
         }
         renewals![i].name = value
         saver.update(value)
+    }
+
+    /// The renewal's ideas, saved as one field (the whole list at a time).
+    func setRenewalIdeas(_ id: Int, _ ideas: [String]) {
+        guard let i = renewals?.firstIndex(where: { $0.id == id }) else { return }
+        let saver = saverFor("renewal-\(id)-ideas", initial: Self.encode(renewals![i].inspirations)) { [client] v in
+            let list = (try? JSONDecoder().decode([String].self, from: Data(v.utf8))) ?? []
+            try await client.send("PATCH", "/api/renewals/\(id)", body: RenewalBody(renewal: .init(inspirations: list)))
+        }
+        renewals![i].inspirations = ideas
+        saver.update(Self.encode(ideas))
+    }
+
+    private static func encode(_ ideas: [String]) -> String {
+        (try? JSONEncoder().encode(ideas)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 
     /// Every day (1), or once in every `days`-day window (2–30).

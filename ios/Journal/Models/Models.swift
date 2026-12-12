@@ -73,6 +73,8 @@ struct Entry: Decodable, Sendable, Equatable {
 struct EntryRenewal: Decodable, Sendable, Equatable, Identifiable {
     let id: Int
     var name: String
+    /// One of the renewal's ideas, picked for this day (nil when it has none).
+    var inspiration: String?
     var everyNDays: Int
     var done: Bool
     var completedAt: Date?
@@ -118,6 +120,8 @@ struct Renewal: Decodable, Sendable, Equatable, Identifiable {
     var position: Int
     /// The next days it's due (yyyy-MM-dd); empty for every day.
     var upcoming: [String]
+    /// Ideas, one of which comes with it each time it's due.
+    var inspirations: [String]
 }
 
 struct RenewalsPage: Decodable, Sendable {
