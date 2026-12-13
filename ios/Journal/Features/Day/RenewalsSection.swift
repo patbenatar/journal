@@ -291,6 +291,8 @@ struct RenewalMessageSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.surface)
+        // A container, so its circle and close button keep their own ids.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("renewal-sheet")
     }
 }
