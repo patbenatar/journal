@@ -77,6 +77,23 @@ final class LayoutTests: JournalUITestCase {
         }
     }
 
+    /// Turning the device (on the Duo, the bar moves between a side column
+    /// and the top) must leave the page square in the screen, not shifted
+    /// sideways by what the side used to take up.
+    func testTurningTheDevice() {
+        let app = waitForToday(launch())
+        let title = el(app, "day-title")
+        for turn in [!landscape, landscape] {
+            XCUIDevice.shared.orientation = turn ? .landscapeLeft : .portrait
+            sleep(2)
+            shot("9-turned-\(turn ? "landscape" : "portrait")")
+            let window = app.windows.firstMatch.frame
+            XCTAssertGreaterThanOrEqual(title.frame.minX, window.minX, "the page is shifted off the left edge")
+            XCTAssertLessThanOrEqual(title.frame.maxX, window.maxX, "the page is shifted off the right edge")
+            assertNoSidewaysScroll(app, title)
+        }
+    }
+
     func testTheDayAtNight() {
         waitForToday(launch(dark: true, hour: 22))
         shot("5-today-night")
