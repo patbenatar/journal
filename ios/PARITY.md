@@ -42,6 +42,8 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Settings: add, rename (autosaved), remove, reorder; every day, or now and then (once every 2–30 days) with when it's next due
 - [x][x] Ideas for a renewal: one per field (autosaved as a list), Return starts the next, pasting several lines splits them into one idea each (list markers dropped); each time the renewal comes up, one idea is picked at random (none repeats until all have come up) and shown under its name
   - Web: the ideas open under the renewal in Settings; Backspace in an empty idea removes it. iOS: they open on their own screen; swipe one to remove it.
+- [x][x] A renewal's message: Markdown words to read, written in Settings ("Message", autosaved); on the day page a small page after the name, the circle finishes it and the rest of the row opens the message in a sheet whose title carries the same circle (finishing there sends the mark up from the sheet as it goes); past pages keep the message they had
+  - Web: under the renewal in Settings; a bottom sheet on a phone, a centred card on wide screens. iOS: its own screen in Settings; a system sheet.
 
 ## Past days
 - [x][x] Pages by month, newest first, with excerpt and counts; load more

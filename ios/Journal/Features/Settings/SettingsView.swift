@@ -15,6 +15,8 @@ struct SettingsView: View {
     @FocusState private var focusedRenewal: Int?
     /// The renewal whose ideas are open.
     @State private var ideasFor: Int?
+    /// The renewal whose message is open.
+    @State private var messageFor: Int?
 
     static let scheduledTask = "Every morning, use my Journal app: call get_todays_questions, then write one fresh journaling question for each open slot, following that slot's instructions and drawing on what you know about me and what I've been working through lately. Don't repeat recent questions. Save them with submit_todays_questions, then reply with one word: Done."
 
@@ -99,6 +101,11 @@ struct SettingsView: View {
         .navigationDestination(item: $ideasFor) { id in
             if let renewal = model.renewals?.first(where: { $0.id == id }) {
                 RenewalIdeasView(model: model, renewal: renewal)
+            }
+        }
+        .navigationDestination(item: $messageFor) { id in
+            if let renewal = model.renewals?.first(where: { $0.id == id }) {
+                RenewalMessageView(model: model, renewal: renewal)
             }
         }
         .onChange(of: model.focusTemplate) { _, id in
@@ -215,6 +222,15 @@ struct SettingsView: View {
             }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("renewal-ideas-\(renewal.id)")
+            Button { messageFor = renewal.id } label: {
+                HStack(spacing: 6) {
+                    Text(renewal.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Add a message" : "Message")
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
+                }
+                .font(.system(size: 15))
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("renewal-message-\(renewal.id)")
         }
         .padding(.vertical, 6)
     }

@@ -190,3 +190,27 @@ private struct ScenarioTransport: APITransport {
         #expect(RenewalIdeasView.clean("•Walk the old route") == "Walk the old route")
     }
 }
+
+@Suite struct RenewalMessageTests {
+    @Test func aMessageIsSetOutFromItsMarkdown() {
+        let blocks = MessageText.blocks("# For heavy mornings\n- I am allowed to rest.\n* This will pass.\n\nBreathe in for four,\nout for six.\n> Be where your feet are.\n1. Name one good thing\n2) Let tomorrow wait")
+        #expect(blocks == [
+            .heading(level: 1, text: "For heavy mornings"),
+            .bullets(["I am allowed to rest.", "This will pass."]),
+            .paragraph(["Breathe in for four,", "out for six."]),
+            .quote(["Be where your feet are."]),
+            .numbered(["Name one good thing", "Let tomorrow wait"]),
+        ])
+        #expect(MessageText.blocks("").isEmpty)
+        #expect(String(MessageText.inline("**Breathe** slowly").characters) == "Breathe slowly")
+    }
+
+    @Test func aDaysRenewalCarriesItsMessage() async throws {
+        let store = FixtureStore(scenario: nil)
+        let (_, body) = await store.respond(to: APIRequest(method: "GET", path: "/api/entries/\(DayDate(Date()).iso)", body: nil))
+        let entry = try APIClient.decoder.decode(Entry.self, from: body)
+        let renewals = try #require(entry.renewals)
+        #expect(renewals[2].message?.contains("Before sleep") == true)
+        #expect(renewals[0].message == nil)
+    }
+}

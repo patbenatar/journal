@@ -105,6 +105,30 @@ final class RenewalsTests: JournalUITestCase {
         snap("renewals-idea")
     }
 
+    func testAMessageOpensInASheetAndFinishesFromThere() {
+        let app = waitForToday(launch())
+        // Read before bed (43) has a message: a small page after its name.
+        XCTAssertTrue(el(app, "renewal-has-message-43").waitForExistence(timeout: 10))
+        app.buttons["renewal-open-43"].tap()
+        let sheet = el(app, "renewal-sheet")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "the rest of the row opens the message")
+        XCTAssertTrue(app.staticTexts["Before sleep"].waitForExistence(timeout: 5), "set out from its Markdown")
+        XCTAssertTrue(app.staticTexts["Put the phone in the other room."].exists)
+        snap("renewal-message")
+        app.buttons["renewal-sheet-close"].tap()
+        XCTAssertTrue(waitForGone(sheet))
+        XCTAssertEqual(line(app).label, "2 of 7 done", "closing it finishes nothing")
+
+        // Its circle in the sheet finishes it like the row's: the sheet goes and the mark lands.
+        app.buttons["renewal-open-43"].tap()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        app.buttons["renewal-sheet-done"].tap()
+        XCTAssertTrue(waitForGone(sheet), "the sheet goes as the mark flies")
+        XCTAssertTrue(waitForGone(app.buttons["renewal-43"]), "and the row leaves the list")
+        let landed = expectation(for: NSPredicate(format: "label == '3 of 7 done'"), evaluatedWith: line(app))
+        XCTAssertEqual(XCTWaiter().wait(for: [landed], timeout: 5), .completed)
+    }
+
     func testFinishingTheDay() {
         let app = waitForToday(launch(hour: 7))
         for id in [41, 43, 44] {

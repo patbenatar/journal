@@ -87,6 +87,7 @@ struct DayView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, bottomRoom)
             .coordinateSpace(.named(DayCards.page))
+            .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { [flights] in flights.pageOrigin = $0 }
             // Marks gliding up to the line, over everything on the page.
             .overlay(alignment: .topLeading) { HorizonFlightsLayer(flights: flights, model: model, look: look) }
             // Only the page scrolls, never the writing inside a card.

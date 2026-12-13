@@ -75,6 +75,8 @@ struct EntryRenewal: Decodable, Sendable, Equatable, Identifiable {
     var name: String
     /// One of the renewal's ideas, picked for this day (nil when it has none).
     var inspiration: String?
+    /// The renewal's message (Markdown) as it was that day; nil when it has none.
+    var message: String?
     var everyNDays: Int
     var done: Bool
     var completedAt: Date?
@@ -122,6 +124,8 @@ struct Renewal: Decodable, Sendable, Equatable, Identifiable {
     var upcoming: [String]
     /// Ideas, one of which comes with it each time it's due.
     var inspirations: [String]
+    /// Words to read (Markdown), opened from the renewal on the day page.
+    var message: String
 }
 
 struct RenewalsPage: Decodable, Sendable {

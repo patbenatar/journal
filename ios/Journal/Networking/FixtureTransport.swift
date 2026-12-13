@@ -57,16 +57,16 @@ actor FixtureStore {
         let todays: [[String: Any]] = scenario == "no-renewals" ? [] : [
             ["id": 41, "name": "Walk outside", "every_n_days": 1, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
             ["id": 42, "name": "Stretch for ten minutes", "every_n_days": 1, "done": true, "completed_at": earlier],
-            ["id": 43, "name": "Read before bed", "every_n_days": 1, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
+            ["id": 43, "name": "Read before bed", "message": Self.readingMessage, "every_n_days": 1, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
             ["id": 44, "name": "Call someone I love", "inspiration": "Your sister, about nothing in particular", "every_n_days": 3, "done": allDone, "completed_at": allDone ? earlier : NSNull()],
         ]
         let soon = { (days: Int) in DayDate(Date()).adding(days: days).iso }
         renewals = scenario == "no-renewals" ? [] : [
-            ["id": 31, "name": "Walk outside", "every_n_days": 1, "position": 0, "upcoming": [], "inspirations": []],
-            ["id": 32, "name": "Stretch for ten minutes", "every_n_days": 1, "position": 1, "upcoming": [], "inspirations": []],
-            ["id": 33, "name": "Read before bed", "every_n_days": 1, "position": 2, "upcoming": [], "inspirations": []],
+            ["id": 31, "name": "Walk outside", "every_n_days": 1, "position": 0, "upcoming": [], "inspirations": [], "message": ""],
+            ["id": 32, "name": "Stretch for ten minutes", "every_n_days": 1, "position": 1, "upcoming": [], "inspirations": [], "message": ""],
+            ["id": 33, "name": "Read before bed", "every_n_days": 1, "position": 2, "upcoming": [], "inspirations": [], "message": Self.readingMessage],
             ["id": 34, "name": "Call someone I love", "every_n_days": 3, "position": 3, "upcoming": [soon(0), soon(4), soon(6)],
-             "inspirations": ["Your sister, about nothing in particular", "An old friend you miss", "Grandma, just to hear her voice"]],
+             "inspirations": ["Your sister, about nothing in particular", "An old friend you miss", "Grandma, just to hear her voice"], "message": ""],
         ]
         today = [
             "date": todayIso,
@@ -190,7 +190,7 @@ actor FixtureStore {
             nextId += 1
             let fields = body["renewal"] as? [String: Any] ?? [:]
             let renewal: [String: Any] = ["id": nextId, "name": fields["name"] ?? "", "every_n_days": fields["every_n_days"] ?? 1,
-                                          "position": renewals.count, "upcoming": [], "inspirations": []]
+                                          "position": renewals.count, "upcoming": [], "inspirations": [], "message": ""]
             renewals.append(renewal)
             return json(renewal, status: 201)
         case ("PATCH", "renewals/:id"):
@@ -221,6 +221,9 @@ actor FixtureStore {
     private func json(_ object: Any, status: Int = 200) -> (status: Int, body: Data) {
         (status, try! JSONSerialization.data(withJSONObject: object))
     }
+
+    /// Read before bed's message (made up), in Markdown.
+    static let readingMessage = "# Before sleep\n\n- Put the phone in the other room.\n- Read until the words blur.\n\n**If sleep won't come:** a page is still rest.\n\n> Rest is part of the work."
 
     static let longAnswer = Array(repeating: "The email to my landlord, mostly. I keep drafting it in my head on the walk to work and then losing my nerve by the time I sit down. It isn't even a hard email. I think I'm avoiding the feeling of asking for something.", count: 6).joined(separator: "\n\n")
 

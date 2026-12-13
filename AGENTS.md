@@ -123,6 +123,10 @@ keep the `js` service running or `npm run build`).
   past pages are snapshots. A renewal can carry ideas (`renewals.inspirations`);
   each time it lands on a page one is picked (`Renewals::Inspiration`, a
   shuffle bag over earlier pages) and kept on the row (`entry_renewals.inspiration`).
+  It can also carry a message (`renewals.message`, Markdown, copied onto the
+  row like the name): its row's circle still finishes it, anywhere else opens
+  the message in a sheet (`lib/markdown.tsx` renders it as React elements,
+  never HTML) whose title has the same circle.
 - **The day's horizon** (`components/Horizon.tsx`) is one line under the date
   with a place for every renewal and every question (not the notes card).
   Finishing one turns its circle into the hour's mark (sun at dawn, flower

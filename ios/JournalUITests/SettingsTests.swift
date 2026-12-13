@@ -98,4 +98,22 @@ final class SettingsTests: JournalUITestCase {
         let counted = expectation(for: NSPredicate(format: "label == '4 ideas'"), evaluatedWith: app.buttons["renewal-ideas-34"])
         XCTAssertEqual(XCTWaiter().wait(for: [counted], timeout: 5), .completed, "the count follows")
     }
+
+    func testARenewalsMessage() {
+        let app = openSettings()
+        let open = app.buttons["renewal-message-31"]
+        reveal(open, in: app)
+        XCTAssertEqual(open.label, "Add a message")
+        open.tap()
+        let field = el(app, "message-field")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "an empty message takes the cursor")
+        dismissKeyboardTip(app)
+        field.typeText("- Notice three things you can hear")
+        XCTAssertTrue(waitForValue(field, "- Notice three things you can hear"))
+        snap("settings-renewal-message")
+        app.navigationBars["Walk outside"].buttons["BackButton"].tap()
+        let named = expectation(for: NSPredicate(format: "label == 'Message'"), evaluatedWith: app.buttons["renewal-message-31"])
+        XCTAssertEqual(XCTWaiter().wait(for: [named], timeout: 5), .completed, "it now has one")
+    }
 }

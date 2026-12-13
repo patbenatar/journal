@@ -76,6 +76,14 @@ final class HorizonFlights {
     /// Where each circle is, and the line, in the page's space.
     @ObservationIgnored var boxes: [HorizonKey: CGPoint] = [:]
     @ObservationIgnored var line: CGRect = .zero
+    /// Where the page's space starts on screen, for a flight that leaves from
+    /// outside the page (a renewal's message sheet).
+    @ObservationIgnored var pageOrigin: CGPoint = .zero
+
+    /// A point on screen in the page's space.
+    func onPage(_ global: CGPoint) -> CGPoint {
+        CGPoint(x: global.x - pageOrigin.x, y: global.y - pageOrigin.y)
+    }
 
     static var still: Transaction {
         var t = Transaction()
@@ -92,8 +100,10 @@ final class HorizonFlights {
 
     /// Finishes `key`: `markDone` (animated) pops the mark into its circle,
     /// then after `delay` a copy glides up to the next place on the line.
-    /// `hideMark` says, at take-off, whether the circle gives up its mark.
+    /// `hideMark` says, at take-off, whether the circle gives up its mark;
+    /// `from`, where it leaves from when that isn't its circle on the page.
     func finish(_ key: HorizonKey, model: DayModel, reduceMotion: Bool, delay: Double = 0.3,
+                from start: (@MainActor () -> CGPoint?)? = nil,
                 hideMark: @escaping @MainActor () -> Bool = { false },
                 markDone: () -> Void, launched: @escaping @MainActor () -> Void = {}) {
         guard !inFlight.contains(key), !model.isDone(key) else { return }
@@ -120,7 +130,7 @@ final class HorizonFlights {
                 withTransaction(Self.still) { _ = inFlight.remove(key) }
                 return
             }
-            let from = boxes[key] ?? CGPoint(x: line.minX, y: line.maxY + 21)
+            let from = start?() ?? boxes[key] ?? CGPoint(x: line.minX, y: line.maxY + 21)
             let to = CGPoint(x: line.minX + line.width * HorizonLine.slotX(slot, n), y: line.midY)
             let hide = hideMark()
             var size: CGFloat = 22

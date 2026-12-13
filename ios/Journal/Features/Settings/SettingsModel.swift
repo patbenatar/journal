@@ -71,7 +71,7 @@ final class SettingsModel {
     // MARK: Renewals
 
     private struct RenewalBody: Encodable {
-        struct Fields: Encodable { var name: String?; var everyNDays: Int?; var inspirations: [String]? }
+        struct Fields: Encodable { var name: String?; var everyNDays: Int?; var inspirations: [String]?; var message: String? }
         let renewal: Fields
     }
 
@@ -101,6 +101,16 @@ final class SettingsModel {
         }
         renewals![i].inspirations = ideas
         saver.update(Self.encode(ideas))
+    }
+
+    /// The renewal's message (Markdown), autosaved like any other field.
+    func setRenewalMessage(_ id: Int, _ value: String) {
+        guard let i = renewals?.firstIndex(where: { $0.id == id }) else { return }
+        let saver = saverFor("renewal-\(id)-message", initial: renewals![i].message) { [client] v in
+            try await client.send("PATCH", "/api/renewals/\(id)", body: RenewalBody(renewal: .init(message: v)))
+        }
+        renewals![i].message = value
+        saver.update(value)
     }
 
     private static func encode(_ ideas: [String]) -> String {
