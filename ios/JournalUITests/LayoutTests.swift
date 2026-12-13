@@ -48,7 +48,7 @@ final class LayoutTests: JournalUITestCase {
 
         app.buttons["toggle-view"].tap()
         shot("2-every-card-open")
-        assertNoSidewaysScroll(app, el(app, "prompt-card-2"))
+        assertNoSidewaysScroll(app, el(app, "day-title"))
         // Scrolled down, the page runs up under the status area: the date
         // never rides in a bar (and on the Duo there's no strip at all).
         el(app, "day-page").swipeUp(velocity: .slow)
@@ -93,7 +93,8 @@ final class LayoutTests: JournalUITestCase {
         let app = launch(["-ui-route", "settings"])
         XCTAssertTrue(el(app, "template-11").waitForExistence(timeout: 10))
         shot("7-settings")
-        assertNoSidewaysScroll(app, el(app, "template-11"), root: false)
+        // Swiped on a header: a swipe on a row is its own, showing Delete.
+        assertNoSidewaysScroll(app, el(app, "template-11"), handle: app.staticTexts["Questions for every day"], root: false)
     }
 
     func testARenewalsMessage() {
