@@ -102,6 +102,8 @@ export type EntryRenewal = {
   name: string
   // One of the renewal's ideas, picked for this day (null when it has none).
   inspiration: string | null
+  // The renewal's message (Markdown), as it was that day; null when it has none.
+  message: string | null
   every_n_days: number
   done: boolean
   completed_at: string | null
@@ -116,6 +118,8 @@ export type Renewal = {
   every_n_days: number
   position: number
   inspirations: string[]
+  // Words to read (Markdown), opened from the renewal on the day page.
+  message: string
   upcoming: string[]
 }
 

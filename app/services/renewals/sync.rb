@@ -1,7 +1,7 @@
 module Renewals
   # Brings a page's renewals in line with the user's setup. A new page gets
   # everything due that day. Today's page keeps following the setup: renewals
-  # added or newly due appear, renamed ones take the new name, and ones removed
+  # added or newly due appear, renamed ones take the new name (and message), and ones removed
   # or no longer due leave — unless they were already done, which stay as a
   # record. Past pages are never synced (pages are snapshots).
   #
@@ -27,7 +27,7 @@ module Renewals
       EntryRenewal.transaction do
         rows.each { |row| row.destroy! unless row.done? || due_ids.include?(row.renewal_id) }
         due.each_with_index do |renewal, i|
-          attrs = { name: renewal.name, every_n_days: renewal.every_n_days, position: i }
+          attrs = { name: renewal.name, every_n_days: renewal.every_n_days, message: renewal.message, position: i }
           if (row = existing[renewal.id])
             row.update!(row.done? ? { position: i } : attrs.merge(inspiration: keep_or_pick(row, renewal)))
           else

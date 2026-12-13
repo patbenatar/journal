@@ -90,6 +90,23 @@ class RenewalsTest < ActiveSupport::TestCase
     assert_equal "Up the hill", row.reload.inspiration, "a finished one keeps what it had"
   end
 
+  test "today's row follows the renewal's message; finished and past rows keep theirs" do
+    mantras = @user.renewals.create!(name: "Read my mantras", message: "I am allowed to rest.")
+    past = Entries::Open.call(user: @user, date: @today - 1)
+    today = Entries::Open.call(user: @user, date: @today)
+    assert_equal "I am allowed to rest.", today.entry_renewals.first.message
+
+    mantras.update!(message: "This will pass.")
+    Renewals::Sync.call(entry: today)
+    assert_equal "This will pass.", today.entry_renewals.first.reload.message
+    assert_equal "I am allowed to rest.", past.reload.entry_renewals.first.message
+
+    today.entry_renewals.first.update!(completed_at: Time.current)
+    mantras.update!(message: "")
+    Renewals::Sync.call(entry: today)
+    assert_equal "This will pass.", today.entry_renewals.first.reload.message
+  end
+
   test "ideas must be a short list of text" do
     walk = @user.renewals.create!(name: "Walk")
     assert_not walk.update(inspirations: [ 1, 2 ])

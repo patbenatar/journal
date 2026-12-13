@@ -3,11 +3,13 @@ class Renewal < ApplicationRecord
   MAX_EVERY = 30
   MAX_INSPIRATIONS = 200
   MAX_INSPIRATION_LENGTH = 1000
+  MAX_MESSAGE_LENGTH = 20_000
 
   belongs_to :user
   has_many :entry_renewals, dependent: :nullify
 
   validates :name, length: { maximum: 200 }
+  validates :message, length: { maximum: MAX_MESSAGE_LENGTH }
   validates :every_n_days, numericality: { only_integer: true, in: 1..MAX_EVERY }
   validate :inspirations_are_short_strings
 

@@ -250,6 +250,24 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
+  test "renewals: a message set in Settings comes with today's row, and past pages keep theirs" do
+    renewal = @user.renewals.create!(name: "Read my mantras")
+    assert_equal "", (get("/api/renewals", as: :json) && response.parsed_body["renewals"].first["message"])
+
+    patch "/api/renewals/#{renewal.id}", params: { renewal: { message: "- I am allowed to rest." } }, as: :json
+    assert_response :success
+    assert_equal "- I am allowed to rest.", response.parsed_body["message"]
+    get "/api/entries/#{@today.iso8601}", as: :json
+    assert_equal "- I am allowed to rest.", response.parsed_body["renewals"].first["message"]
+
+    patch "/api/renewals/#{renewal.id}", params: { renewal: { message: "" } }, as: :json
+    get "/api/entries/#{@today.iso8601}", as: :json
+    assert_nil response.parsed_body["renewals"].first["message"]
+
+    patch "/api/renewals/#{renewal.id}", params: { renewal: { message: "x" * 20_001 } }, as: :json
+    assert_response :unprocessable_content
+  end
+
   test "another user's renewals are not reachable" do
     other = create_user
     renewal = other.renewals.create!(name: "Theirs")
