@@ -14,6 +14,8 @@ final class LayoutTests: JournalUITestCase {
 
     override func setUp() {
         super.setUp()
+        // Check every state, not just up to the first that drifts.
+        continueAfterFailure = true
         XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
     }
 
@@ -46,6 +48,7 @@ final class LayoutTests: JournalUITestCase {
 
         app.buttons["toggle-view"].tap()
         shot("2-every-card-open")
+        assertNoSidewaysScroll(app, el(app, "prompt-card-2"))
         // Scrolled down, the page runs up under the status area: the date
         // never rides in a bar (and on the Duo there's no strip at all).
         el(app, "day-page").swipeUp(velocity: .slow)
@@ -70,6 +73,7 @@ final class LayoutTests: JournalUITestCase {
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
             el(app, "response-3").typeText("Writing with the keyboard up.")
             shot("4-writing")
+            assertNoSidewaysScroll(app, el(app, "prompt-card-3"))
         }
     }
 
@@ -89,6 +93,18 @@ final class LayoutTests: JournalUITestCase {
         let app = launch(["-ui-route", "settings"])
         XCTAssertTrue(el(app, "template-11").waitForExistence(timeout: 10))
         shot("7-settings")
+        assertNoSidewaysScroll(app, el(app, "template-11"), root: false)
+    }
+
+    func testARenewalsMessage() {
+        let app = waitForToday(launch())
+        let open = app.buttons["renewal-open-43"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        let message = el(app, "renewal-message")
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        shot("5-renewal-message")
+        assertNoSidewaysScroll(app, message, root: false)
     }
 
     func testSignIn() {
