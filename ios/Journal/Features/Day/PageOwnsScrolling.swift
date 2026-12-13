@@ -7,11 +7,18 @@ import UIKit
 /// starts on the writing scrolls the text inside its box instead of moving
 /// the page. This turns off dragging on every writing area inside the page,
 /// so the drag always falls through to the page.
+///
+/// It also holds the page to up and down: whatever its safe areas do (the
+/// unfolded Duo moves its bar between a side column and the top), the page
+/// never sits or scrolls sideways.
 struct PageOwnsScrolling: UIViewRepresentable {
     func makeUIView(context: Context) -> Probe { Probe() }
     func updateUIView(_ probe: Probe, context: Context) { probe.setNeedsLayout() }
 
     final class Probe: UIView {
+        private weak var held: UIScrollView?
+        private var watch: NSKeyValueObservation?
+
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
@@ -35,7 +42,21 @@ struct PageOwnsScrolling: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let page = self.pageScrollView else { return }
                 PageOwnsScrolling.tame(in: page)
+                self.hold(page)
             }
+        }
+
+        /// Keeps the page's sideways offset where its left inset puts it.
+        private func hold(_ page: UIScrollView) {
+            if held !== page {
+                held = page
+                page.alwaysBounceHorizontal = false
+                page.showsHorizontalScrollIndicator = false
+                watch = page.observe(\.contentOffset, options: [.new]) { page, _ in
+                    MainActor.assumeIsolated { PageOwnsScrolling.square(page) }
+                }
+            }
+            PageOwnsScrolling.square(page)
         }
 
         private var pageScrollView: UIScrollView? {
@@ -45,6 +66,14 @@ struct PageOwnsScrolling: UIViewRepresentable {
                 view = current.superview
             }
             return nil
+        }
+    }
+
+    @MainActor
+    static func square(_ page: UIScrollView) {
+        let x = -page.adjustedContentInset.left
+        if abs(page.contentOffset.x - x) > 0.5 {
+            page.contentOffset.x = x
         }
     }
 
