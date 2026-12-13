@@ -169,6 +169,51 @@ class RenewalsTest < ApplicationSystemTestCase
     assert_includes grieve.inspirations, idea
   end
 
+  test "a renewal's message: written in Settings, read from the day page, finished from its sheet" do
+    user = create_user
+    mantras = user.renewals.create!(name: "Read my mantras")
+    sign_in_as(user)
+    go_to "Settings"
+
+    within "[data-testid=renewal-setting]" do
+      find("[data-testid=add-message]").click
+      fill_in "Message", with: "# For heavy mornings\n- I am allowed to rest.\n- This will pass.\n\n**Breathe** in for four."
+    end
+    assert_saved
+    assert_includes mantras.reload.message, "I am allowed to rest."
+
+    visit "/"
+    assert_selector "[data-testid=renewal-has-message]"
+    # The circle still finishes it in one tap, without opening anything.
+    within("[data-testid=renewals]") { click_on "Mark done: Read my mantras" }
+    assert_no_selector "[data-testid=renewal]", text: "Read my mantras"
+    assert_no_selector "[data-testid=renewal-sheet]"
+    assert_selector "[data-testid=horizon][data-landed='1']"
+    find("[data-testid=horizon]").click
+    click_on "Read my mantras, done. Undo"
+    find("[data-testid=horizon]").click
+    assert_selector "[data-testid=horizon][data-landed='0']"
+
+    # Anywhere else on the row opens the message, set out as written.
+    find("[data-testid=renewal]", text: "Read my mantras").click
+    within "[data-testid=renewal-sheet]" do
+      assert_selector "h2", text: "Read my mantras"
+      assert_selector ".rn-message h2", text: "For heavy mornings"
+      assert_selector ".rn-message li", count: 2
+      assert_selector ".rn-message strong", text: "Breathe"
+      click_on "Close"
+    end
+    assert_no_selector "[data-testid=renewal-sheet]"
+
+    # Its circle in the sheet finishes it like the row's: the sheet goes and the mark lands.
+    find("[data-testid=renewal-open]").click
+    within("[data-testid=renewal-sheet]") { click_on "Mark done: Read my mantras" }
+    assert_no_selector "[data-testid=renewal-sheet]"
+    assert_selector "[data-testid=horizon][data-landed='1']"
+    assert_no_selector "[data-testid=renewal]", text: "Read my mantras"
+    assert user.entries.order(:date).last.entry_renewals.first.done?
+  end
+
   private
 
   def paste_into(field, text)

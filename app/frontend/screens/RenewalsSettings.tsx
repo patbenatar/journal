@@ -4,7 +4,7 @@ import { parseIso, todayIso } from "../lib/dates"
 import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
 import { RenewalIdeas } from "../components/RenewalIdeas"
-import { ChevronDown, ChevronUp, Minus, Plus, Trash } from "../components/Icons"
+import { ChevronDown, ChevronRight, ChevronUp, Minus, Plus, Trash } from "../components/Icons"
 
 // Settings → Renewals: small things to do for yourself, every day or now and
 // then (once in every few days, on a day picked for you). Today's page
@@ -149,6 +149,58 @@ function RenewalRow({ renewal, first, last, focus, onName, onEvery, onMove, onRe
         </p>
       )}
       <RenewalIdeas renewalId={renewal.id} initial={renewal.inspirations} />
+      <RenewalMessage renewalId={renewal.id} initial={renewal.message} />
     </li>
+  )
+}
+
+// A renewal's message: longer words to read (Markdown), opened from the
+// renewal on the day page.
+function RenewalMessage({ renewalId, initial }: { renewalId: number; initial: string }) {
+  const [message, setMessage] = useState(initial)
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useAutosave(`renewal-${renewalId}-message`, message, (v, { keepalive }) =>
+    api.patch(`/api/renewals/${renewalId}`, { renewal: { message: v } }, { keepalive }),
+  )
+  useEffect(() => {
+    if (open && !message) ref.current?.focus()
+  }, [open])
+
+  if (!open && !message.trim()) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} data-testid="add-message" className="btn-quiet mt-0.5 -ml-3 text-[13px]">
+        <Plus className="size-3.5" /> Add a message
+      </button>
+    )
+  }
+
+  return (
+    <div className="mt-0.5" data-testid="renewal-message-setting">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        data-testid="toggle-message"
+        className="-ml-3 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[13px] text-soft active:bg-sage-wash"
+      >
+        {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        Message
+      </button>
+      {open && (
+        <div className="pb-1">
+          <p className="mb-1.5 text-[13px] text-soft">Opens from the renewal on your day page. Markdown works: # headings, - lists, **bold**, &gt; quotes.</p>
+          <AutoTextarea
+            ref={ref}
+            value={message}
+            onChange={setMessage}
+            minRows={4}
+            placeholder="Words to read when it comes up"
+            aria-label="Message"
+            className="writing rounded-xl bg-base px-3 py-2 text-[16px] leading-relaxed"
+          />
+        </div>
+      )}
+    </div>
   )
 }
