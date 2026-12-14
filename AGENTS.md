@@ -106,7 +106,8 @@ keep the `js` service running or `npm run build`).
     place, focuses its writing area inside the tap (`flushSync`, so iOS raises
     the keyboard) and scrolls to its top. Tapping an open card's question folds it back (one at a
     time, the page becomes a single pile; with every card open, just that one). The header is one line: the date, then icons
-    to add your own question (+) and to open every card at once; the choice is kept per device in localStorage. All cards stay
+    to add your own question (+) and to open every card at once (tapped again, it
+    folds every card back into the pile, the first one too); the choice is kept per device in localStorage. All cards stay
     mounted under one parent (`DayCards`) so switching never drops typing.
     Cards reach halfway into the page gutter (`-mx-3`), since they carry their
     own padding. Writing areas grow with their content; never an inner scrollbar. Grouped

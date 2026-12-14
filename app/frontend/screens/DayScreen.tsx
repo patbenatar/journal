@@ -76,10 +76,16 @@ export function DayScreen({ date }: { date: string }) {
   // question was tapped), or every card open except the folded ones.
   const [noneOpen, setNoneOpen] = useState(false)
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  // Leaving "every card open" folds them all back into the pile, the first
+  // one too, seen from the top.
   const setView = (v: View) => {
     setStoredView(v)
-    setNoneOpen(false)
+    setNoneOpen(v === "focus")
     setFolded(new Set())
+    if (v === "focus") {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" })
+    }
   }
   const today = todayIso()
   const isFuture = date > today
@@ -235,7 +241,7 @@ export function DayScreen({ date }: { date: string }) {
                 </button>
                 <button
                   type="button"
-                  aria-label={view === "all" ? "Show one question at a time" : "Show all questions"}
+                  aria-label={view === "all" ? "Fold every question" : "Show all questions"}
                   aria-pressed={view === "all"}
                   data-testid="toggle-view"
                   onClick={() => setView(view === "all" ? "focus" : "all")}

@@ -167,13 +167,18 @@ struct DayView: View {
                 .accessibilityIdentifier("add-prompt")
                 .tint(palette.accent)
 
-                Button(model.showAll ? "Show one question at a time" : "Show all questions",
+                Button(model.showAll ? "Fold every question" : "Show all questions",
                        systemImage: model.showAll ? "arrow.down.and.line.horizontal.and.arrow.up" : "arrow.up.and.line.horizontal.and.arrow.down") {
                     focus = nil
+                    // Leaving every card open folds them all back into the
+                    // pile, the first one too, seen from the top.
+                    let folding = model.showAll
+                    if folding { stop.landing = nil }
                     Motion.animate(reduceMotion, Motion.open) {
                         model.showAll.toggle()
-                        model.noneOpen = false
+                        model.noneOpen = folding
                         model.collapsedInAll = []
+                        if folding { scrollPosition.scrollTo(edge: .top) }
                     }
                 }
                 .accessibilityIdentifier("toggle-view")

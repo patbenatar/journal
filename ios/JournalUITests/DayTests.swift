@@ -191,7 +191,12 @@ final class DayTests: JournalUITestCase {
         XCTAssertFalse(app.buttons["stacked-prompt-1"].exists)
         snap("day-all-open")
         app.buttons["toggle-view"].tap()
-        XCTAssertTrue(app.buttons["stacked-prompt-1"].waitForExistence(timeout: 5))
+        // Every card folds back into the pile, the first one too.
+        for id in [1, 2, 3] {
+            XCTAssertTrue(app.buttons["stacked-prompt-\(id)"].waitForExistence(timeout: 5), "card \(id) is folded")
+        }
+        XCTAssertFalse(el(app, "response-1").exists, "the first card folds too")
+        XCTAssertFalse(el(app, "notes").exists, "and so does the notes card")
     }
 
     func testAddingYourOwnQuestion() {

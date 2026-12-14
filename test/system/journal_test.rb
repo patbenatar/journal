@@ -179,7 +179,13 @@ class JournalTest < ApplicationSystemTestCase
 
     visit "/"
     assert_selector "[data-testid=day-page][data-view=all]"
-    click_on "Show one question at a time"
+    click_on "Fold every question"
+    # Every card folds back into the pile, the first one too.
+    assert_no_selector "[data-testid=prompt-card][data-state=open]"
+    assert_selector "[data-testid=prompt-card][data-state=stacked]", count: 3
+    assert_selector "[data-testid=notes-card][data-state=stacked]"
+    # Visiting again starts one at a time, with the first card open.
+    visit "/"
     assert_selector "[data-testid=prompt-card][data-state=open]", count: 1
   end
 
