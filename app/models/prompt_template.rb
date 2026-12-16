@@ -6,7 +6,10 @@ class PromptTemplate < ApplicationRecord
 
   enum :kind, KINDS.index_by(&:itself), validate: true
 
+  MAX_MESSAGE_LENGTH = 20_000
+
   validates :body, length: { maximum: 2_000 }
+  validates :message, length: { maximum: MAX_MESSAGE_LENGTH }
 
   scope :active, -> { where(active: true) }
   # Blank rows exist briefly while the user is typing a new one (autosave), and

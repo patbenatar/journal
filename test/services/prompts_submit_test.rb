@@ -51,4 +51,22 @@ class PromptsSubmitTest < ActiveSupport::TestCase
       assert_empty result.ignored
     end
   end
+
+  test "a question can come with a message, which a repeat run replaces" do
+    entry = at_local_hour(7) { Entries::Open.call(user: @user, date: @user.today) }
+    first, second = entry.entry_prompts.random.order(:position).to_a
+
+    at_local_hour(8) do
+      Prompts::Submit.call(user: @user, questions: [ { "question" => "One?", "message" => "- A start\n- Another" }, "Two?" ])
+      assert_equal [ "One?", "- A start\n- Another" ], [ first.reload.body, first.message ]
+      assert_equal "", second.reload.message
+
+      Prompts::Submit.call(user: @user, questions: [ "One again?", { "question" => "Two again?", "message" => "x" * 5_000 } ])
+      assert_equal "", first.reload.message
+      assert_equal Prompts::Submit::MAX_MESSAGE_LENGTH, second.reload.message.length
+
+      result = Prompts::Submit.call(user: @user, questions: [ { "question" => "  ", "message" => "Lost" } ])
+      assert_empty result.placed
+    end
+  end
 end

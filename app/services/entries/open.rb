@@ -43,7 +43,7 @@ module Entries
       random_source = @user.wait_for_chatgpt?(@date) ? "chatgpt" : "openai"
 
       templates.select(&:fixed?).each do |template|
-        entry.entry_prompts.create!(kind: "fixed", source: "template", body: template.body,
+        entry.entry_prompts.create!(kind: "fixed", source: "template", body: template.body, message: template.message,
                                     prompt_template: template, position: position += 1)
       end
       templates.select(&:random?).each do |template|

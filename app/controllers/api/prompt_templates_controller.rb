@@ -1,19 +1,21 @@
 module Api
   # The user's daily-page setup (Settings → Daily prompts). Changes apply to
-  # pages created from now on; existing pages keep their snapshot.
+  # pages created from now on; existing pages keep their snapshot, except that
+  # a question's message also reaches today's page (Prompts::ShareMessage).
   class PromptTemplatesController < BaseController
     def index
       render json: { prompt_templates: current_user.prompt_templates.map { |t| json(t) } }
     end
 
     def create
-      template = current_user.prompt_templates.create!(params.expect(prompt_template: [ :kind, :body ]))
+      template = current_user.prompt_templates.create!(params.expect(prompt_template: [ :kind, :body, :message ]))
       render json: json(template), status: :created
     end
 
     def update
       template = current_user.prompt_templates.find(params[:id])
-      template.update!(params.expect(prompt_template: [ :body, :active ]))
+      template.update!(params.expect(prompt_template: [ :body, :active, :message ]))
+      Prompts::ShareMessage.call(template) if template.saved_change_to_message?
       render json: json(template)
     end
 
@@ -36,7 +38,7 @@ module Api
     private
 
     def json(template)
-      template.slice(:id, :kind, :body, :active, :position)
+      template.slice(:id, :kind, :body, :message, :active, :position)
     end
   end
 end

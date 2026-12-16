@@ -25,7 +25,7 @@ module EntryPresenter
   end
 
   def prompt(prompt)
-    prompt.slice(:id, :kind, :status, :source, :body, :response, :position, :completed_at).merge(done: prompt.done?)
+    prompt.slice(:id, :kind, :status, :source, :body, :response, :position, :completed_at).merge(message: prompt.message.presence, done: prompt.done?)
   end
 
   def summary(entry)

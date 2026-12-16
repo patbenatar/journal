@@ -9,6 +9,7 @@ class EntryPrompt < ApplicationRecord
   enum :source, %w[template openai fallback user chatgpt].index_by(&:itself), validate: true, prefix: :from
 
   validates :body, length: { maximum: 2_000 }
+  validates :message, length: { maximum: PromptTemplate::MAX_MESSAGE_LENGTH }
   validates :response, length: { maximum: 100_000 }
 
   before_create :place_last

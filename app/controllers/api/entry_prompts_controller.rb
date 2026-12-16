@@ -30,7 +30,7 @@ module Api
       prompt = find_prompt
       return render(json: { error: "not_random" }, status: :unprocessable_content) unless prompt.random?
 
-      prompt.update!(status: "pending", body: "", source: "openai")
+      prompt.update!(status: "pending", body: "", message: "", source: "openai")
       GenerateEntryPromptsJob.perform_later(prompt.entry_id, [ prompt.id ])
       render json: EntryPresenter.prompt(prompt)
     end

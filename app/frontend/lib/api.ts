@@ -81,6 +81,8 @@ export type EntryPrompt = {
   status: "ready" | "pending" | "failed"
   source: string
   body: string
+  // More to read about the question (Markdown); null when it has none.
+  message: string | null
   response: string
   position: number
   // Counts on the day's horizon line (components/Horizon.tsx).
@@ -136,6 +138,7 @@ export type PromptTemplate = {
   id: number
   kind: "fixed" | "random"
   body: string
+  message: string
   active: boolean
   position: number
 }

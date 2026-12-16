@@ -294,6 +294,15 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
     assert_equal [ "One?", "Retry one?" ], page.entry_prompts.random.order(:position).map(&:body)
     assert_equal 2, page.entry_prompts.random.count
 
+    # A question can carry a message to read.
+    with_message = call(token, "submit_todays_questions", questions: [ { question: "Rest?", message: "> Rest is part of the work." } ])["structuredContent"]
+    assert_equal [ "saved", 1 ], with_message.values_at("status", "saved")
+    slot = call(token, "get_todays_questions")["structuredContent"]["open_slots"].first
+    assert_equal [ "Rest?", "> Rest is part of the work." ], slot.values_at("current_question", "current_message")
+    assert_equal "> Rest is part of the work.", page.entry_prompts.random.order(:position).last.message
+    bad = call(token, "submit_todays_questions", questions: [ { message: "No question" } ])
+    assert bad["isError"]
+
     page.entry_prompts.random.each { |p| p.update!(response: "Answered") }
     refused = call(token, "submit_todays_questions", questions: [ "Late?" ])
     assert refused["isError"]

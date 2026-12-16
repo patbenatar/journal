@@ -268,6 +268,40 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
+  test "questions: a message set in Settings reaches today's page; past pages keep theirs" do
+    template = @user.prompt_templates.fixed.order(:position).first
+    yesterday = Entries::Open.call(user: @user, date: @today - 1)
+    get "/api/entries/#{@today.iso8601}", as: :json
+    assert_nil response.parsed_body["prompts"].first["message"]
+
+    patch "/api/prompt_templates/#{template.id}", params: { prompt_template: { message: "# Notice\n- Your breath" } }, as: :json
+    assert_response :success
+    assert_equal "# Notice\n- Your breath", response.parsed_body["message"]
+    get "/api/prompt_templates", as: :json
+    assert_equal "# Notice\n- Your breath", response.parsed_body["prompt_templates"].find { |t| t["id"] == template.id }["message"]
+
+    get "/api/entries/#{@today.iso8601}", as: :json
+    today = response.parsed_body["prompts"]
+    assert_equal "# Notice\n- Your breath", today.first["message"]
+    assert_nil today.second["message"], "only that question's"
+    assert_equal "", yesterday.entry_prompts.find_by(prompt_template: template).message
+
+    # A new page copies it on.
+    assert_equal "# Notice\n- Your breath", Entries::Open.call(user: @user, date: @today + 1).entry_prompts.find_by(prompt_template: template).message
+
+    patch "/api/prompt_templates/#{template.id}", params: { prompt_template: { message: "x" * 20_001 } }, as: :json
+    assert_response :unprocessable_content
+  end
+
+  test "asking for a different question clears the old one's message" do
+    page = Entries::Open.call(user: @user, date: @today)
+    fresh = page.entry_prompts.random.first
+    fresh.update!(status: "ready", body: "Old?", message: "About the old one")
+    post "/api/entry_prompts/#{fresh.id}/regenerate", as: :json
+    assert_response :success
+    assert_equal "", fresh.reload.message
+  end
+
   test "another user's renewals are not reachable" do
     other = create_user
     renewal = other.renewals.create!(name: "Theirs")

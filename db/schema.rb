@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -61,6 +61,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_000002) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.datetime "completed_at"
+    t.text "message", default: "", null: false
     t.index ["entry_id"], name: "index_entry_prompts_on_entry_id"
     t.index ["prompt_template_id"], name: "index_entry_prompts_on_prompt_template_id"
     t.check_constraint "kind::text = ANY (ARRAY['fixed'::character varying, 'random'::character varying, 'custom'::character varying]::text[])", name: "entry_prompts_kind_check"
@@ -136,6 +137,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_000002) do
     t.boolean "active", default: true, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "message", default: "", null: false
     t.index ["user_id", "kind", "position"], name: "index_prompt_templates_on_user_id_and_kind_and_position"
     t.index ["user_id"], name: "index_prompt_templates_on_user_id"
     t.check_constraint "kind::text = ANY (ARRAY['fixed'::character varying, 'random'::character varying]::text[])", name: "prompt_templates_kind_check"

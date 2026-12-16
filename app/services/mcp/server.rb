@@ -36,6 +36,7 @@ module Mcp
                   slot: { type: "integer" },
                   instructions: { type: "string" },
                   current_question: { type: "string" },
+                  current_message: { type: "string", description: "The message submitted with current_question, if any." },
                   written_by: { type: "string", enum: %w[chatgpt journal], description: "Who wrote current_question: \"chatgpt\" means a submission already landed." }
                 },
                 required: %w[slot instructions]
@@ -55,6 +56,7 @@ module Mcp
         name: "submit_todays_questions",
         title: "Submit today's journal questions",
         description: "Writes today's fresh journaling questions into the user's journal: one question per open slot from get_todays_questions, in the same order. Write each as a single warm, specific question or invitation (at most two sentences, second person), following that slot's instructions and grounded in what you know about the user's life right now, without quoting it back or sounding clinical. " \
+                     "A question can carry a message: more to read about it, in Markdown (a short passage, a few ideas to start from, a quote), which the user opens from the question's card. Give one only when it helps; pass the question as an object with question and message for that. " \
                      "It's safe to retry: it only fills slots the user hasn't started answering, and submitting again replaces your earlier questions rather than adding more. " \
                      "Success is status \"saved\" with the date and how many were saved; anything else means nothing was saved, and the message says why.",
         inputSchema: {
@@ -62,8 +64,21 @@ module Mcp
           properties: {
             questions: {
               type: "array", minItems: 1, maxItems: 10,
-              items: { type: "string", maxLength: Prompts::Submit::MAX_LENGTH },
-              description: "One question per open slot, in slot order."
+              items: {
+                anyOf: [
+                  { type: "string", maxLength: Prompts::Submit::MAX_LENGTH },
+                  {
+                    type: "object",
+                    properties: {
+                      question: { type: "string", maxLength: Prompts::Submit::MAX_LENGTH },
+                      message: { type: "string", maxLength: Prompts::Submit::MAX_MESSAGE_LENGTH, description: "More to read about the question, in Markdown (# headings, - lists, **bold**, > quotes). Optional." }
+                    },
+                    required: [ "question" ],
+                    additionalProperties: false
+                  }
+                ]
+              },
+              description: "One question per open slot, in slot order: a string, or { question, message } to give it more to read."
             }
           },
           required: [ "questions" ],
@@ -222,6 +237,7 @@ module Mcp
             slot: i + 1,
             instructions: slot.instructions.presence || "A thoughtful reflective question.",
             current_question: written ? slot.body : nil,
+            current_message: written ? slot.message.presence : nil,
             written_by: written ? (slot.from_chatgpt? ? "chatgpt" : "journal") : nil
           }.compact
         end,
@@ -235,7 +251,8 @@ module Mcp
 
     def submit(args)
       questions = args["questions"]
-      raise ToolError, "questions must be a non-empty array of strings" unless questions.is_a?(Array) && questions.any? && questions.all?(String)
+      valid = ->(q) { q.is_a?(String) || (q.is_a?(Hash) && q["question"].is_a?(String) && (q["message"].nil? || q["message"].is_a?(String))) }
+      raise ToolError, "questions must be a non-empty array of strings or { question, message } objects" unless questions.is_a?(Array) && questions.any? && questions.all?(valid)
 
       result = Prompts::Submit.call(user: @user, questions: questions)
       @diagnostics.merge!(submitted: questions.size, saved: result.placed.size, ignored: result.ignored.size)
