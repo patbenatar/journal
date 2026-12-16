@@ -543,6 +543,8 @@ struct PromptCardContent: View {
     let mode: CardMode
     var focus: FocusState<DayFocus?>.Binding
     @State private var confirmingRemove = false
+    /// Its message is open in a sheet.
+    @State private var reading = false
     @Environment(\.horizonFlights) private var flights
 
     /// Seconds without typing before an answer with a few words counts.
@@ -579,6 +581,23 @@ struct PromptCardContent: View {
                     .collapsesCard(prompt.kind != .custom || prompt.status != .ready)
                 options
             }
+            if let message {
+                Button { reading = true } label: {
+                    Label("Read more", systemImage: "doc.text")
+                        .font(.system(size: 14))
+                        .foregroundStyle(palette.accent)
+                        .padding(.vertical, 6)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+                .padding(.bottom, -6)
+                .accessibilityIdentifier("prompt-read-\(prompt.id)")
+                .sheet(isPresented: $reading) {
+                    ReadingSheet(title: prompt.body, text: message, idPrefix: "prompt", titleFont: .serif(20)) { reading = false }
+                        .environment(\.dayPalette, palette)
+                }
+            }
             if prompt.status == .ready {
                 TextField("Write whatever comes…", text: Binding(get: { model.response(prompt.id) }, set: { model.setResponse(prompt.id, $0) }), axis: .vertical)
                     .font(.writing)
@@ -599,6 +618,13 @@ struct PromptCardContent: View {
         .confirmationDialog("Remove this question and what you wrote?", isPresented: $confirmingRemove, titleVisibility: .visible) {
             Button(removeLabel, role: .destructive) { Task { await model.remove(prompt) } }
         }
+    }
+
+    /// More to read about the question, when it has some.
+    private var message: String? {
+        guard prompt.status == .ready, let message = prompt.message,
+              !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return message
     }
 
     private var note: Text? {

@@ -79,13 +79,13 @@ actor FixtureStore {
                  "response": "Rested, for once. A little flutter in my chest about tomorrow, but my shoulders are down and my jaw is soft.", "position": 0,
                  "done": true, "completed_at": earlier],
                 ["id": 2, "kind": "fixed", "status": "ready", "source": "template", "body": "What am I avoiding today?",
-                 "response": avoiding, "position": 1, "done": !avoiding.isEmpty, "completed_at": avoiding.isEmpty ? NSNull() : earlier],
+                 "message": Self.avoidingMessage, "response": avoiding, "position": 1, "done": !avoiding.isEmpty, "completed_at": avoiding.isEmpty ? NSNull() : earlier],
                 fresh,
             ],
         ]
         templates = [
             ["id": 11, "kind": "fixed", "body": "What am I feeling today? How does it present in my body?", "active": true, "position": 0],
-            ["id": 12, "kind": "fixed", "body": "What am I avoiding today?", "active": true, "position": 1],
+            ["id": 12, "kind": "fixed", "body": "What am I avoiding today?", "message": Self.avoidingMessage, "active": true, "position": 1],
             ["id": 13, "kind": "random", "body": "A gentle, specific question that helps me look at something I'm working through from a new angle.", "active": true, "position": 0],
         ]
     }
@@ -223,6 +223,7 @@ actor FixtureStore {
     }
 
     /// Read before bed's message (made up), in Markdown.
+    static let avoidingMessage = "## Where it hides\n\n- The task you keep moving to tomorrow.\n- The talk you rehearse in the shower.\n\n> Naming it is enough for today."
     static let readingMessage = "# Before sleep\n\n- Put the phone in the other room.\n- Read until the words blur.\n\n**If sleep won't come:** a page is still rest.\n\n> Rest is part of the work."
 
     static let longAnswer = Array(repeating: "The email to my landlord, mostly. I keep drafting it in my head on the walk to work and then losing my nerve by the time I sit down. It isn't even a hard email. I think I'm avoiding the feeling of asking for something.", count: 6).joined(separator: "\n\n")

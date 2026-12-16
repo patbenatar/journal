@@ -116,4 +116,24 @@ final class SettingsTests: JournalUITestCase {
         let named = expectation(for: NSPredicate(format: "label == 'Message'"), evaluatedWith: app.buttons["renewal-message-31"])
         XCTAssertEqual(XCTWaiter().wait(for: [named], timeout: 5), .completed, "it now has one")
     }
+
+    func testAQuestionsMessage() {
+        let app = openSettings()
+        // Everyday questions can carry one; fresh questions get theirs from ChatGPT.
+        XCTAssertEqual(app.buttons["template-message-12"].label, "Message")
+        XCTAssertFalse(app.buttons["template-message-13"].exists)
+        let open = app.buttons["template-message-11"]
+        XCTAssertEqual(open.label, "Add a message")
+        open.tap()
+        let field = el(app, "message-field")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "an empty message takes the cursor")
+        dismissKeyboardTip(app)
+        field.typeText("- Unclench your jaw")
+        XCTAssertTrue(waitForValue(field, "- Unclench your jaw"))
+        snap("settings-question-message")
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        let named = expectation(for: NSPredicate(format: "label == 'Message'"), evaluatedWith: app.buttons["template-message-11"])
+        XCTAssertEqual(XCTWaiter().wait(for: [named], timeout: 5), .completed, "it now has one")
+    }
 }

@@ -17,6 +17,8 @@ struct SettingsView: View {
     @State private var ideasFor: Int?
     /// The renewal whose message is open.
     @State private var messageFor: Int?
+    /// The everyday question whose message is being written.
+    @State private var templateMessageFor: Int?
 
     static let scheduledTask = "Every morning, use my Journal app: call get_todays_questions, then write one fresh journaling question for each open slot, following that slot's instructions and drawing on what you know about me and what I've been working through lately. Don't repeat recent questions. Save them with submit_todays_questions, then reply with one word: Done."
 
@@ -105,7 +107,14 @@ struct SettingsView: View {
         }
         .navigationDestination(item: $messageFor) { id in
             if let renewal = model.renewals?.first(where: { $0.id == id }) {
-                RenewalMessageView(model: model, renewal: renewal)
+                MessageView(title: renewal.name, initial: renewal.message, placeholder: "Words to read when it comes up",
+                            hint: "Opens from the renewal on your day page.") { model.setRenewalMessage(renewal.id, $0) }
+            }
+        }
+        .navigationDestination(item: $templateMessageFor) { id in
+            if let template = model.templates?.first(where: { $0.id == id }) {
+                MessageView(title: template.body, initial: template.message ?? "", placeholder: "More to read with this question",
+                            hint: "Opens from the question on your day page.") { model.setTemplateMessage(template.id, $0) }
             }
         }
         .onChange(of: model.focusTemplate) { _, id in
@@ -132,13 +141,29 @@ struct SettingsView: View {
     private func templateSection(model: SettingsModel, kind: PromptKind, title: String, hint: String, placeholder: String, add: String) -> some View {
         Section {
             ForEach(model.templates(kind)) { template in
-                TextField(placeholder, text: Binding(get: { template.body }, set: { model.setBody(template.id, $0) }), axis: .vertical)
-                    .font(.serif(17))
-                    .foregroundStyle(Color.ink)
-                    .lineLimit(1...)
-                    .focused($focusedTemplate, equals: template.id)
-                    .accessibilityLabel(kind == .fixed ? "Daily question" : "Fresh question instructions")
-                    .accessibilityIdentifier("template-\(template.id)")
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField(placeholder, text: Binding(get: { template.body }, set: { model.setBody(template.id, $0) }), axis: .vertical)
+                        .font(.serif(17))
+                        .foregroundStyle(Color.ink)
+                        .lineLimit(1...)
+                        .focused($focusedTemplate, equals: template.id)
+                        .accessibilityLabel(kind == .fixed ? "Daily question" : "Fresh question instructions")
+                        .accessibilityIdentifier("template-\(template.id)")
+                    // Everyday questions can carry more to read; ChatGPT writes fresh ones' own.
+                    if kind == .fixed {
+                        // Borderless, so only the button opens it, not the whole row.
+                        Button { templateMessageFor = template.id } label: {
+                            HStack(spacing: 6) {
+                                Text((template.message ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Add a message" : "Message")
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
+                            }
+                            .font(.system(size: 15))
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("template-message-\(template.id)")
+                    }
+                }
+                .padding(.vertical, kind == .fixed ? 4 : 0)
             }
             .onDelete { offsets in
                 let doomed = offsets.map { model.templates(kind)[$0] }

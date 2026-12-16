@@ -43,6 +43,9 @@ struct EntryPrompt: Decodable, Sendable, Equatable, Identifiable {
     var status: PromptStatus
     var source: String
     var body: String
+    /// More to read about the question (Markdown): from Settings for an
+    /// everyday one, from ChatGPT for a fresh one; nil when it has none.
+    var message: String?
     var response: String
     var position: Int
     /// When the answer started to count on the day's horizon line (a few
@@ -105,6 +108,8 @@ struct PromptTemplate: Decodable, Sendable, Equatable, Identifiable {
     let id: Int
     let kind: PromptKind
     var body: String
+    /// More to read with an everyday question, opened from its card.
+    var message: String?
     var active: Bool
     var position: Int
 }

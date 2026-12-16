@@ -228,71 +228,29 @@ struct RenewalMessageSheet: View {
     let toggle: (CGPoint) -> Void
     let close: () -> Void
 
-    @Environment(\.dayPalette) private var palette
     @State private var circleAt: CGPoint = .zero
 
     var body: some View {
         let key = HorizonKey.renewal(renewal.id)
-        VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 14) {
-                Button { toggle(circleAt) } label: {
-                    RenewalCircle(done: renewal.done, markHidden: flights.markHidden.contains(key))
-                        .onGeometryChange(for: CGPoint.self) { proxy in
-                            let f = proxy.frame(in: .global)
-                            return CGPoint(x: f.midX, y: f.midY)
-                        } action: { circleAt = $0 }
-                        .padding(10)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .padding(-10)
-                .padding(.top, 1)
-                .disabled(flights.inFlight.contains(key))
-                .accessibilityLabel(renewal.name)
-                .accessibilityValue(renewal.done ? "Done" : "Not done yet")
-                .accessibilityHint(renewal.done ? "Undoes it" : "Marks it done")
-                .accessibilityIdentifier("renewal-sheet-done")
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(renewal.name)
-                        .font(.system(size: 19))
-                        .foregroundStyle(palette.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    if let idea = renewal.inspiration {
-                        Text(idea).font(.system(size: 13.5, weight: .light)).foregroundStyle(palette.soft)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button("Close", systemImage: "xmark", action: close)
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.soft)
-                    .frame(width: 30, height: 30)
-                    .background(palette.base, in: .circle)
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("renewal-sheet-close")
+        ReadingSheet(title: renewal.name, subtitle: renewal.inspiration, text: renewal.message ?? "",
+                     idPrefix: "renewal", close: close) {
+            Button { toggle(circleAt) } label: {
+                RenewalCircle(done: renewal.done, markHidden: flights.markHidden.contains(key))
+                    .onGeometryChange(for: CGPoint.self) { proxy in
+                        let f = proxy.frame(in: .global)
+                        return CGPoint(x: f.midX, y: f.midY)
+                    } action: { circleAt = $0 }
+                    .padding(10)
+                    .contentShape(.circle)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 26)
-            .padding(.bottom, 14)
-            .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }
-
-            ScrollView {
-                MessageText(text: renewal.message ?? "")
-                    .padding(.horizontal, 24)
-                    .padding(.top, 16)
-                    .padding(.bottom, 28)
-                    .accessibilityIdentifier("renewal-message")
-            }
+            .buttonStyle(.plain)
+            .padding(-10)
+            .padding(.top, 1)
+            .disabled(flights.inFlight.contains(key))
+            .accessibilityLabel(renewal.name)
+            .accessibilityValue(renewal.done ? "Done" : "Not done yet")
+            .accessibilityHint(renewal.done ? "Undoes it" : "Marks it done")
+            .accessibilityIdentifier("renewal-sheet-done")
         }
-        .frame(maxWidth: Column.width)
-        .frame(maxWidth: .infinity)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(palette.surface)
-        // A container, so its circle and close button keep their own ids.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("renewal-sheet")
     }
 }

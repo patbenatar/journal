@@ -43,6 +43,7 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Ideas for a renewal: one per field (autosaved as a list), Return starts the next, pasting several lines splits them into one idea each (list markers dropped); each time the renewal comes up, one idea is picked at random (none repeats until all have come up) and shown under its name
   - Web: the ideas open under the renewal in Settings; Backspace in an empty idea removes it. iOS: they open on their own screen; swipe one to remove it.
 - [x][x] A renewal's message: Markdown words to read, written in Settings ("Message", autosaved); on the day page a small page after the name, the circle finishes it and the rest of the row opens the message in a sheet whose title carries the same circle (finishing there sends the mark up from the sheet as it goes); past pages keep the message they had
+- [x][x] A question's message: Markdown to read, written for an everyday question in Settings ("Message", autosaved; today's page gets it too) or sent by ChatGPT with a fresh question; an open card with one shows "Read more", opening the same reading sheet (no circle); past pages keep theirs
   - Web: under the renewal in Settings; a bottom sheet on a phone, a centred card on wide screens. iOS: its own screen in Settings; a system sheet.
 
 ## Past days

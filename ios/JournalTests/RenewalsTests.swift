@@ -213,4 +213,16 @@ private struct ScenarioTransport: APITransport {
         #expect(renewals[2].message?.contains("Before sleep") == true)
         #expect(renewals[0].message == nil)
     }
+
+    @Test func aQuestionCanCarryAMessage() async throws {
+        let store = FixtureStore(scenario: nil)
+        let (_, body) = await store.respond(to: APIRequest(method: "GET", path: "/api/entries/\(DayDate(Date()).iso)", body: nil))
+        let entry = try APIClient.decoder.decode(Entry.self, from: body)
+        #expect(entry.prompts[1].message?.contains("Where it hides") == true)
+        #expect(entry.prompts[0].message == nil)
+        let (_, templates) = await store.respond(to: APIRequest(method: "GET", path: "/api/prompt_templates", body: nil))
+        let page = try APIClient.decoder.decode(PromptTemplatesPage.self, from: templates)
+        #expect(page.promptTemplates[1].message?.contains("Where it hides") == true)
+        #expect(page.promptTemplates[0].message == nil)
+    }
 }

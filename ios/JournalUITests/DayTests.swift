@@ -152,6 +152,27 @@ final class DayTests: JournalUITestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }
 
+    func testAQuestionsMessageOpensInASheet() {
+        let app = waitForToday(launch())
+        // What am I avoiding today? (2) is open, with more to read.
+        let read = app.buttons["prompt-read-2"]
+        XCTAssertTrue(read.waitForExistence(timeout: 10))
+        read.tap()
+        let sheet = el(app, "prompt-sheet")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Where it hides"].waitForExistence(timeout: 5), "set out from its Markdown")
+        XCTAssertTrue(app.staticTexts["The task you keep moving to tomorrow."].exists)
+        snap("question-message")
+        app.buttons["prompt-sheet-close"].tap()
+        XCTAssertTrue(waitForGone(sheet))
+        XCTAssertTrue(el(app, "response-2").exists, "the card stays open")
+
+        // A question without one has nothing to open.
+        app.buttons["stacked-prompt-3"].tap()
+        XCTAssertTrue(el(app, "response-3").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["prompt-read-3"].exists)
+    }
+
     func testTappingAnOpenQuestionFoldsItsCard() {
         let app = waitForToday(launch())
         app.buttons["stacked-prompt-1"].tap()

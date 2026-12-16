@@ -77,7 +77,8 @@ keep the `js` service running or `npm run build`).
   `OpenaiClient` (Responses API + Structured Outputs). Controllers stay thin;
   the future MCP tools and iOS API must call the same services.
 - **Pages are snapshots.** Templates are copied onto a page when it's created;
-  never make a template change rewrite existing pages.
+  never make a template change rewrite existing pages. (One exception: an
+  everyday question's message also reaches today's page, `Prompts::ShareMessage`.)
 - **JSON shapes are defined once** in `app/presenters/entry_presenter.rb`, mirrored
   as TypeScript types in `app/frontend/lib/api.ts`. Change both together.
 - **Autosave is the save model.** There are no save buttons. Every editable field
@@ -128,6 +129,12 @@ keep the `js` service running or `npm run build`).
   row like the name): its row's circle still finishes it, anywhere else opens
   the message in a sheet (`lib/markdown.tsx` renders it as React elements,
   never HTML) whose title has the same circle.
+- **A question can carry a message** too (`entry_prompts.message`, Markdown):
+  everyday ones from Settings (`prompt_templates.message`), fresh ones from
+  ChatGPT (`submit_todays_questions` takes `{ question, message }`). An open
+  card with one shows "Read more", which opens the same sheet
+  (`components/ReadingSheet.tsx`; iOS `ReadingSheet`) without a circle. Asking
+  for a different question clears it.
 - **The day's horizon** (`components/Horizon.tsx`) is one line under the date
   with a place for every renewal and every question (not the notes card).
   Finishing one turns its circle into the hour's mark (sun at dawn, flower

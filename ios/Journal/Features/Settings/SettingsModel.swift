@@ -55,6 +55,16 @@ final class SettingsModel {
         saver.update(value)
     }
 
+    /// An everyday question's message (Markdown); today's page shows it too.
+    func setTemplateMessage(_ id: Int, _ value: String) {
+        guard let i = templates?.firstIndex(where: { $0.id == id }) else { return }
+        let saver = saverFor("template-\(id)-message", initial: templates![i].message ?? "") { [client] v in
+            try await client.send("PATCH", "/api/prompt_templates/\(id)", body: ["prompt_template": ["message": v]])
+        }
+        templates![i].message = value
+        saver.update(value)
+    }
+
     func remove(_ template: PromptTemplate) async {
         templates?.removeAll { $0.id == template.id }
         try? await client.delete("/api/prompt_templates/\(template.id)")
