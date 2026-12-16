@@ -9,6 +9,7 @@ import { CollapseAll, Dots, ExpandAll, Plus, Refresh, Sparkle } from "../compone
 import { ScreenHeader } from "../components/ScreenHeader"
 import { ActionSheet, type SheetAction } from "../components/Sheet"
 import { Renewals, renewalKey } from "../components/Renewals"
+import { PageMark, ReadingSheet, useReadingSheet } from "../components/ReadingSheet"
 import { DayHorizon, Mark, useHorizon, type HorizonItem } from "../components/Horizon"
 
 type State =
@@ -487,6 +488,8 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
   const [response, setResponse] = useState(prompt.response)
   const [body, setBody] = useState(prompt.body)
   const [menuOpen, setMenuOpen] = useState(false)
+  // The question's message, read in a sheet.
+  const sheet = useReadingSheet<true>()
   const bodyRef = useRef<HTMLTextAreaElement>(null)
 
   const answer = useAnswerDone({ prompt, response, mode, onDone })
@@ -592,6 +595,16 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
               <QuestionButton onClose={onClose}>{prompt.body}</QuestionButton>
             </h2>
           )}
+          {prompt.status === "ready" && prompt.message && (
+            <button
+              type="button"
+              onClick={(e) => sheet.open(true, e.currentTarget)}
+              data-testid="prompt-read"
+              className="-ml-2.5 mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[14px] text-sage active:bg-sage-wash"
+            >
+              <PageMark className="h-[15px] w-[13px] opacity-80" /> Read more
+            </button>
+          )}
         </div>
         <button type="button" aria-label="Prompt options" onClick={() => setMenuOpen(true)} className="-mt-1 -mr-2.5 rounded-full p-2.5 text-soft/70 active:bg-sage-wash">
           <Dots />
@@ -612,6 +625,17 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
       )}
 
       <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} actions={actions} />
+      {sheet.reading && prompt.message && (
+        <ReadingSheet
+          id={`prompt-sheet-${prompt.id}`}
+          title={prompt.body}
+          titleClassName="font-serif"
+          text={prompt.message}
+          closing={sheet.closing}
+          onClose={sheet.close}
+          testId="prompt"
+        />
+      )}
     </section>
   )
 }

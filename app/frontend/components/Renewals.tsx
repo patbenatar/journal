@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { api, type EntryRenewal } from "../lib/api"
-import { Markdown } from "../lib/markdown"
 import { BOX, Mark, useHorizon, type Period } from "./Horizon"
-import { Close } from "./Icons"
+import { PageMark, ReadingSheet, useReadingSheet } from "./ReadingSheet"
 
 // Daily renewals on a day's page: the ones still to do, and the finished ones
 // too while the line is open. Ticking one sends its mark up to the horizon
@@ -35,25 +34,10 @@ export function Renewals({ renewals, onChange }: { renewals: EntryRenewal[]; onC
   }
 
   // The renewal whose message is open, and whether its sheet is folding away.
-  const [reading, setReading] = useState<number | null>(null)
-  const [closing, setClosing] = useState(false)
-  const opener = useRef<HTMLElement | null>(null)
-
-  const openSheet = (r: EntryRenewal, from: HTMLElement) => {
-    opener.current = from
-    setClosing(false)
-    setReading(r.id)
-  }
-
-  const closeSheet = () => {
-    if (closing) return
-    setClosing(true)
-    window.setTimeout(() => {
-      setReading(null)
-      setClosing(false)
-      opener.current?.focus({ preventScroll: true })
-    }, 260)
-  }
+  const sheet = useReadingSheet<number>()
+  const { reading, closing } = sheet
+  const openSheet = (r: EntryRenewal, from: HTMLElement) => sheet.open(r.id, from)
+  const closeSheet = sheet.close
 
   const complete = async (r: EntryRenewal, box: HTMLElement | null, fromSheet = false) => {
     if (r.done || flying.has(renewalKey(r))) return
@@ -102,7 +86,7 @@ export function Renewals({ renewals, onChange }: { renewals: EntryRenewal[]; onC
             <span className="rn-name">
               {r.name}
               {r.every_n_days > 1 && <Occasional />}
-              {r.message && <PageMark />}
+              {r.message && <PageMark testId="renewal-has-message" />}
             </span>
             {r.inspiration && <span className="rn-idea" data-testid="renewal-idea">{r.inspiration}</span>}
           </span>
@@ -192,9 +176,8 @@ function RenewalBox({ done, inFlight, period }: { done: boolean; inFlight: boole
   )
 }
 
-// The renewal's message over the page: a sheet rising from the bottom on a
-// phone, a card in the middle on a wide screen. Its title has the row's own
-// circle, so it's finished the same way.
+// The renewal's message over the page. Its title has the row's own circle,
+// so it's finished the same way.
 function MessageSheet({ renewal: r, period, inFlight, closing, onToggle, onClose }: {
   renewal: EntryRenewal
   period: Period
@@ -203,49 +186,29 @@ function MessageSheet({ renewal: r, period, inFlight, closing, onToggle, onClose
   onToggle: (box: HTMLElement) => void
   onClose: () => void
 }) {
-  const box = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    box.current?.focus({ preventScroll: true })
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
-    window.addEventListener("keydown", onKey)
-    const html = document.documentElement
-    const overflow = html.style.overflow
-    html.style.overflow = "hidden"
-    return () => {
-      window.removeEventListener("keydown", onKey)
-      html.style.overflow = overflow
-    }
-  }, [])
-
   return (
-    <div className="rn-sheet-layer" data-closing={closing || undefined} onClick={(e) => e.stopPropagation()}>
-      <button type="button" className="rn-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
-      <div className="rn-sheet" role="dialog" aria-modal="true" aria-labelledby={`rn-sheet-${r.id}`} data-testid="renewal-sheet">
-        <div className="rn-sheet-head">
-          <button
-            ref={box}
-            type="button"
-            className="rn-box rn-box-btn"
-            data-box
-            aria-label={r.done ? `${r.name}, done. Undo` : `Mark done: ${r.name}`}
-            data-testid="renewal-sheet-done"
-            onClick={(e) => onToggle(e.currentTarget)}
-          >
-            <RenewalBox done={r.done} inFlight={inFlight} period={period} />
-          </button>
-          <div className="rn-sheet-title">
-            <h2 id={`rn-sheet-${r.id}`}>{r.name}</h2>
-            {r.inspiration && <p>{r.inspiration}</p>}
-          </div>
-          <button type="button" className="rn-sheet-close" aria-label="Close" data-testid="renewal-sheet-close" onClick={onClose}>
-            <Close className="size-4" />
-          </button>
-        </div>
-        <div className="rn-message" data-testid="renewal-message">
-          <Markdown text={r.message ?? ""} />
-        </div>
-      </div>
-    </div>
+    <ReadingSheet
+      id={`rn-sheet-${r.id}`}
+      title={r.name}
+      subtitle={r.inspiration}
+      text={r.message ?? ""}
+      closing={closing}
+      onClose={onClose}
+      testId="renewal"
+      period={period}
+      lead={
+        <button
+          type="button"
+          className="rn-box rn-box-btn"
+          data-box
+          aria-label={r.done ? `${r.name}, done. Undo` : `Mark done: ${r.name}`}
+          data-testid="renewal-sheet-done"
+          onClick={(e) => onToggle(e.currentTarget)}
+        >
+          <RenewalBox done={r.done} inFlight={inFlight} period={period} />
+        </button>
+      }
+    />
   )
 }
 
@@ -253,16 +216,6 @@ function without<T>(s: ReadonlySet<T>, v: T): ReadonlySet<T> {
   const next = new Set(s)
   next.delete(v)
   return next
-}
-
-// A small page after the name: this renewal has words to read.
-function PageMark() {
-  return (
-    <svg className="rn-page" viewBox="0 0 14 16" aria-hidden="true" data-testid="renewal-has-message">
-      <path d="M2.5 1.5h6l3 3v10h-9z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M5 8h4.5M5 10.8h4.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-    </svg>
-  )
 }
 
 function Occasional() {

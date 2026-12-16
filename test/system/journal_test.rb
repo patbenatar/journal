@@ -269,4 +269,45 @@ class JournalTest < ApplicationSystemTestCase
     find("[data-state=open] textarea", match: :first).click
     assert_selector "nav[aria-label=Main].opacity-0"
   end
+
+  test "a question's message: written in Settings, read from its open card" do
+    user = create_user
+    first = user.prompt_templates.fixed.order(:position).first
+    sign_in_as(user)
+    go_to "Settings"
+
+    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
+      find("[data-testid=add-message]").click
+      fill_in "Message", with: "# Where to look\n- Your shoulders\n- Your jaw\n\n> Just notice."
+    end
+    assert_saved
+    assert_includes first.reload.message, "Your shoulders"
+    # Fresh questions' messages come from ChatGPT, not Settings.
+    assert_no_selector "[data-testid=random-templates] [data-testid=add-message]"
+
+    visit "/"
+    open_card "[data-testid=prompt-card]"
+    within("[data-testid=prompt-card][data-state=open]") { find("[data-testid=prompt-read]").click }
+    within "[data-testid=prompt-sheet]" do
+      assert_selector "h2", text: first.body
+      assert_selector ".rn-message h2", text: "Where to look"
+      assert_selector ".rn-message li", count: 2
+      assert_selector ".rn-message blockquote", text: "Just notice."
+      click_on "Close"
+    end
+    assert_no_selector "[data-testid=prompt-sheet]"
+    assert_selector "[data-testid=prompt-card][data-state=open]", count: 1
+
+    # A question without one has nothing to open.
+    find("[data-testid=prompt-card][data-state=stacked]", match: :first).click
+    within("[data-testid=prompt-card][data-state=open]") { assert_no_selector "[data-testid=prompt-read]" }
+
+    # One ChatGPT wrote can bring its own.
+    fresh = user.entries.find_by!(date: user.today).entry_prompts.random.first
+    fresh.update!(status: "ready", source: "chatgpt", body: "What did rest look like today?", message: "**Rest** can be small.")
+    visit "/"
+    find("[data-testid=prompt-card][data-kind=random]").click
+    within("[data-testid=prompt-card][data-state=open]") { find("[data-testid=prompt-read]").click }
+    within("[data-testid=prompt-sheet]") { assert_selector ".rn-message strong", text: "Rest" }
+  end
 end

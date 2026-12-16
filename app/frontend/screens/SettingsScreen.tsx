@@ -4,6 +4,7 @@ import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
 import { ChevronDown, ChevronUp, Plus, Sparkle, Trash } from "../components/Icons"
 import { ScreenHeader } from "../components/ScreenHeader"
+import { MessageField } from "../components/MessageField"
 import { RenewalsSettings } from "./RenewalsSettings"
 
 const SCHEDULED_TASK =
@@ -346,15 +347,28 @@ function TemplateRow({ template, first, last, placeholder, focusId, onBody, onMo
 
   return (
     <li className="flex items-start gap-1 py-3 pr-2 pl-5" data-testid="template-row">
-      <AutoTextarea
-        ref={ref}
-        value={template.body}
-        onChange={(v) => onBody(template.id, v)}
-        minRows={1}
-        placeholder={placeholder}
-        aria-label={template.kind === "fixed" ? "Daily prompt" : "Fresh prompt instructions"}
-        className="writing flex-1 py-1 text-[17px] leading-snug"
-      />
+      <div className="min-w-0 flex-1">
+        <AutoTextarea
+          ref={ref}
+          value={template.body}
+          onChange={(v) => onBody(template.id, v)}
+          minRows={1}
+          placeholder={placeholder}
+          aria-label={template.kind === "fixed" ? "Daily prompt" : "Fresh prompt instructions"}
+          className="writing w-full py-1 text-[17px] leading-snug"
+        />
+        {/* Everyday questions can carry more to read; ChatGPT writes fresh ones' own. */}
+        {template.kind === "fixed" && (
+          <MessageField
+            saveKey={`template-${template.id}-message`}
+            initial={template.message}
+            save={(v, { keepalive }) => api.patch(`/api/prompt_templates/${template.id}`, { prompt_template: { message: v } }, { keepalive })}
+            hint="Opens from the question on your day page."
+            placeholder="More to read with this question"
+            className="mt-0.5"
+          />
+        )}
+      </div>
       <div className="flex shrink-0 items-center text-soft/70">
         <button type="button" aria-label="Move up" disabled={first} onClick={() => onMove(template, -1)} className="rounded-full p-1.5 disabled:opacity-25 active:bg-sage-wash"><ChevronUp /></button>
         <button type="button" aria-label="Move down" disabled={last} onClick={() => onMove(template, 1)} className="rounded-full p-1.5 disabled:opacity-25 active:bg-sage-wash"><ChevronDown /></button>
