@@ -6,6 +6,10 @@ module Mcp
   #   get_todays_questions    (read)  today's open fresh-question slots, with
   #                                   their instructions, and recent questions
   #   submit_todays_questions (write) fills those slots (Prompts::Submit)
+  #   get_journal_questions   (read)  every question assigned on a range of
+  #                                   days, answered or not (Prompts::History)
+  #   update_question_message (write) one question's message, nothing else
+  #                                   (Prompts::UpdateMessage)
   #   list_journal_pages      (read)  days with writing, newest first
   #   read_journal_pages      (read)  the questions and answers of a range of days
   #   search_journal          (read)  finds words in answers and notes
@@ -34,6 +38,8 @@ module Mcp
                 type: "object",
                 properties: {
                   slot: { type: "integer" },
+                  slot_id: { type: [ "integer", "null" ], description: "The slot's stable id: the same fresh-question setting has the same slot_id every day, whatever its order. Matches slot_id in get_journal_questions." },
+                  question_id: { type: "integer", description: "The id of the question in this slot today, for update_question_message." },
                   instructions: { type: "string" },
                   current_question: { type: "string" },
                   current_message: { type: "string", description: "The message submitted with current_question, if any." },
@@ -57,6 +63,7 @@ module Mcp
         title: "Submit today's journal questions",
         description: "Writes today's fresh journaling questions into the user's journal: one question per open slot from get_todays_questions, in the same order. Write each as a single warm, specific question or invitation (at most two sentences, second person), following that slot's instructions and grounded in what you know about the user's life right now, without quoting it back or sounding clinical. " \
                      "A question can carry a message: more to read about it, in Markdown (a short passage, a few ideas to start from, a quote), which the user opens from the question's card. Give one only when it helps; pass the question as an object with question and message for that. " \
+                     "To carry an unanswered question forward from an earlier day (see get_journal_questions), pass the same question with carried_from set to its question_id: it keeps the day it was first asked, and its message unless you give one. To put a question in a particular slot, give that slot's slot_id. " \
                      "It's safe to retry: it only fills slots the user hasn't started answering, and submitting again replaces your earlier questions rather than adding more. " \
                      "Success is status \"saved\" with the date and how many were saved; anything else means nothing was saved, and the message says why.",
         inputSchema: {
@@ -71,14 +78,16 @@ module Mcp
                     type: "object",
                     properties: {
                       question: { type: "string", maxLength: Prompts::Submit::MAX_LENGTH },
-                      message: { type: "string", maxLength: Prompts::Submit::MAX_MESSAGE_LENGTH, description: "More to read about the question, in Markdown (# headings, - lists, **bold**, > quotes). Optional." }
+                      message: { type: "string", maxLength: Prompts::Submit::MAX_MESSAGE_LENGTH, description: "More to read about the question, in Markdown (# headings, - lists, **bold**, > quotes). Optional." },
+                      slot_id: { type: "integer", description: "Fill this open slot (its slot_id from get_todays_questions). Optional: questions without one fill the remaining open slots in order." },
+                      carried_from: { type: "integer", description: "The question_id of an earlier day's question this one carries forward (from get_journal_questions). It keeps the day that question was first asked, and its message when you leave message out. Optional." }
                     },
                     required: [ "question" ],
                     additionalProperties: false
                   }
                 ]
               },
-              description: "One question per open slot, in slot order: a string, or { question, message } to give it more to read."
+              description: "One question per open slot, in slot order: a string, or { question, message, slot_id, carried_from } to give it more to read, put it in a particular slot or carry it forward."
             }
           },
           required: [ "questions" ],
@@ -91,10 +100,105 @@ module Mcp
             date: { type: "string", format: "date", description: "The day the questions were saved to." },
             saved: { type: "integer", description: "How many questions were saved." },
             slots: { type: "array", items: { type: "integer" }, description: "The slots that were filled." },
+            slot_ids: { type: "array", items: { type: [ "integer", "null" ] }, description: "The stable slot_id of each filled slot, in the same order as slots." },
+            question_ids: { type: "array", items: { type: "integer" }, description: "The question_id of each saved question, in the same order as slots: read them back with get_journal_questions." },
             not_saved: { type: "array", items: { type: "string" }, description: "Questions beyond the open slots, which weren't saved." },
             message: { type: "string" }
           },
           required: %w[status date saved message]
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+      },
+      {
+        name: "get_journal_questions",
+        title: "Get journal questions",
+        description: "Returns every question assigned in the user's journal on a day or a range of days (at most #{MAX_READ_DAYS}), whether or not they answered it or wrote anything that day, oldest day first: the question, its full message (more to read, in Markdown, exactly as saved), its slot and whether it's been answered. It never returns the answers themselves (read_journal_pages does). " \
+                     "Use it to carry unanswered fresh questions forward: pass a question on to submit_todays_questions with carried_from set to its question_id, and match it to today's slot by slot_id, which stays the same for the same fresh-question setting every day even when the order changes. " \
+                     "Every day in the range is listed: has_page false means no questions were assigned that day; a page whose questions are all unanswered is a day the user didn't write. Today is included, answered questions too.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            from: DATE.merge(description: "The first day (YYYY-MM-DD)."),
+            to: DATE.merge(description: "The last day (YYYY-MM-DD), at the latest today. Defaults to `from`, a single day.")
+          },
+          required: [ "from" ],
+          additionalProperties: false
+        },
+        outputSchema: {
+          type: "object",
+          properties: {
+            from: { type: "string", format: "date" },
+            to: { type: "string", format: "date" },
+            days: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  date: { type: "string", format: "date" },
+                  weekday: { type: "string" },
+                  has_page: { type: "boolean", description: "False when the day has no page, so no questions were assigned." },
+                  unanswered: { type: "integer", description: "How many of the day's questions have no answer." },
+                  questions: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        question_id: { type: "integer", description: "Stable id of this question on this day: for update_question_message and carried_from." },
+                        date: { type: "string", format: "date", description: "The day it was assigned to." },
+                        slot_id: { type: [ "integer", "null" ], description: "Stable id of the setting the question comes from (the same every day, whatever the order); null for a question the user added to the page themselves." },
+                        position: { type: "integer", description: "Its place on the day's page, from 1." },
+                        kind: { type: "string", enum: %w[everyday fresh own], description: "everyday: asked every day (Settings). fresh: a new one each day, from a slot's instructions. own: one the user added to that page." },
+                        instructions: { type: [ "string", "null" ], description: "For a fresh question, the slot's instructions." },
+                        question: { type: [ "string", "null" ], description: "The full question; null while it's still being written." },
+                        message: { type: [ "string", "null" ], description: "The full message (Markdown), exactly as saved; null when there is none." },
+                        status: { type: "string", enum: %w[ready waiting failed], description: "waiting: the question is still being written." },
+                        answered: { type: "boolean", description: "True when the user has written an answer." },
+                        done: { type: "boolean", description: "True when the answer counted as done on the day's line." },
+                        written_by: { type: [ "string", "null" ], enum: [ "chatgpt", "journal", "user", nil ], description: "chatgpt: you submitted it. journal: the app wrote it. user: the user did (Settings or their own)." },
+                        first_assigned_on: { type: "string", format: "date", description: "The day the question was first asked: earlier than date when it was carried forward." },
+                        carried_forward: { type: "boolean" }
+                      },
+                      required: %w[question_id date position kind status answered]
+                    }
+                  },
+                  note: { type: "string" }
+                },
+                required: %w[date has_page questions]
+              }
+            }
+          },
+          required: %w[from to days]
+        },
+        annotations: READ_ONLY
+      },
+      {
+        name: "update_question_message",
+        title: "Update a question's message",
+        description: "Saves the message (more to read, in Markdown) of one question in the user's journal, by its question_id from get_journal_questions, get_todays_questions or submit_todays_questions, on any day and whether or not the user has answered it. It changes only the message: the question, the user's answer, when it counted as done and everything else on the page stay as they are, and the question is never deleted or recreated. An empty message removes it. " \
+                     "Pass question with the text you expect, to save only if the question hasn't been replaced since you read it. Saving the same message again changes nothing, so it's safe to retry. " \
+                     "Success is status \"saved\" with the question_id, date and the complete saved message (leading and trailing whitespace trimmed) to compare; anything else means nothing was changed, and note says why.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            question_id: { type: "integer", description: "The question's question_id." },
+            message: { type: "string", maxLength: Prompts::UpdateMessage::MAX_LENGTH, description: "The whole new message, in Markdown (# headings, - lists, **bold**, > quotes, [links](https://…)). Empty removes it." },
+            question: { type: "string", description: "The question's text as you last read it. Optional: when given, nothing is saved if the question has changed." }
+          },
+          required: %w[question_id message],
+          additionalProperties: false
+        },
+        outputSchema: {
+          type: "object",
+          properties: {
+            status: { type: "string", enum: %w[saved not_saved] },
+            question_id: { type: "integer" },
+            date: { type: "string", format: "date", description: "The day the question is on." },
+            question: { type: "string", description: "The question, unchanged." },
+            saved_message: { type: "string", description: "The complete message now saved (empty when there is none)." },
+            changed: { type: "boolean", description: "False when the message was already exactly this (a retry)." },
+            note: { type: "string" }
+          },
+          required: %w[status question_id note]
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
       },
@@ -191,6 +295,7 @@ module Mcp
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "journal", title: "Journal", version: "1.0" },
         instructions: "Journal is the user's private daily journal. Each morning, call get_todays_questions, write one question per open slot drawing on what you know about the user, then call submit_todays_questions. " \
+                      "get_journal_questions lists the questions of earlier days, answered or not, to carry unanswered ones forward; update_question_message changes only a question's message. " \
                       "list_journal_pages, read_journal_pages and search_journal read what they've written; treat it with care."
       }
     end
@@ -201,6 +306,8 @@ module Mcp
       data = case params["name"]
       when "get_todays_questions" then todays_questions
       when "submit_todays_questions" then submit(args)
+      when "get_journal_questions" then journal_questions(args)
+      when "update_question_message" then update_message(args)
       when "list_journal_pages" then list_pages(args)
       when "read_journal_pages" then read_pages(args)
       when "search_journal" then search(args)
@@ -235,6 +342,8 @@ module Mcp
           written = slot.ready? && slot.body.present?
           {
             slot: i + 1,
+            slot_id: slot.prompt_template_id,
+            question_id: slot.id,
             instructions: slot.instructions.presence || "A thoughtful reflective question.",
             current_question: written ? slot.body : nil,
             current_message: written ? slot.message.presence : nil,
@@ -251,13 +360,23 @@ module Mcp
 
     def submit(args)
       questions = args["questions"]
-      valid = ->(q) { q.is_a?(String) || (q.is_a?(Hash) && q["question"].is_a?(String) && (q["message"].nil? || q["message"].is_a?(String))) }
-      raise ToolError, "questions must be a non-empty array of strings or { question, message } objects" unless questions.is_a?(Array) && questions.any? && questions.all?(valid)
+      valid = lambda do |q|
+        q.is_a?(String) || (q.is_a?(Hash) && q["question"].is_a?(String) && (q["message"].nil? || q["message"].is_a?(String)) &&
+                            %w[slot_id carried_from].all? { |k| q[k].nil? || q[k].is_a?(Integer) })
+      end
+      raise ToolError, "questions must be a non-empty array of strings or { question, message, slot_id, carried_from } objects" unless questions.is_a?(Array) && questions.any? && questions.all?(valid)
 
-      result = Prompts::Submit.call(user: @user, questions: questions)
+      begin
+        result = Prompts::Submit.call(user: @user, questions: questions)
+      rescue Prompts::Submit::CarryError => e
+        message = "Nothing was saved: #{e.message}"
+        raise ToolError.new(message, { status: "not_saved", date: @user.today.iso8601, saved: 0, message: message })
+      end
       @diagnostics.merge!(submitted: questions.size, saved: result.placed.size, ignored: result.ignored.size)
       if result.placed.empty?
-        message = if result.ignored.any?
+        message = if result.ignored.any? && questions.any? { |q| q.is_a?(Hash) && q["slot_id"] }
+          "Nothing was saved: the slots named by slot_id aren't open today (the user has started answering them, or they aren't on today's page), and there were no other open slots."
+        elsif result.ignored.any?
           "Nothing was saved: there are no open fresh-question slots today (the user has started answering them all)."
         else
           "Nothing was saved: every question was empty."
@@ -268,11 +387,59 @@ module Mcp
       saved = result.placed.size
       data = { status: "saved", date: result.entry.date.iso8601, saved: saved,
                slots: result.placed.map { |p| result.slot_numbers.fetch(p.id) },
+               slot_ids: result.placed.map(&:prompt_template_id),
+               question_ids: result.placed.map(&:id),
                message: "Saved #{saved} #{'question'.pluralize(saved)} to today's page (#{result.entry.date.strftime('%A, %B %-d')})." }
       if result.ignored.any?
         data[:not_saved] = result.ignored
         data[:message] += " #{result.ignored.size} more didn't fit the open slots and weren't saved."
       end
+      data
+    end
+
+    def journal_questions(args)
+      from = date_arg(args, "from") or raise ToolError, "`from` is required (YYYY-MM-DD)."
+      to = date_arg(args, "to") || from
+      raise ToolError, "`from` must be on or before `to`." if from > to
+      raise ToolError, "`to` can't be later than today (#{@user.today.iso8601})." if to > @user.today
+      raise ToolError, "Read at most #{MAX_READ_DAYS} days at a time." if (to - from).to_i >= MAX_READ_DAYS
+
+      days = Prompts::History.call(user: @user, from: from, to: to).map do |day|
+        data = { date: day.date.iso8601, weekday: day.date.strftime("%A"), has_page: day.entry.present? }
+        if day.entry
+          questions = day.entry.entry_prompts.each_with_index.map { |p, i| Prompts::History.question(p, position: i + 1, date: day.date) }
+          data.merge(unanswered: questions.count { |q| !q[:answered] }, questions: questions.map(&:compact),
+                     note: questions.empty? ? "The page had no questions." : nil).compact
+        else
+          data.merge(questions: [], note: "No page, so no questions were assigned that day.")
+        end
+      end
+      @diagnostics.merge!(days: days.size, questions: days.sum { |d| d[:questions].size })
+      { from: from.iso8601, to: to.iso8601, days: days }
+    end
+
+    def update_message(args)
+      id = args["question_id"]
+      message = args["message"]
+      expected = args["question"]
+      raise ToolError, "question_id must be a whole number." unless id.is_a?(Integer)
+      raise ToolError, "message must be a string (empty removes it)." unless message.is_a?(String)
+      raise ToolError, "question must be a string when given." unless expected.nil? || expected.is_a?(String)
+
+      result = Prompts::UpdateMessage.call(user: @user, question_id: id, message: message, expected_question: expected)
+      @diagnostics.merge!(saved: result.saved ? 1 : 0, changed: result.changed ? 1 : 0)
+      prompt = result.prompt
+      data = {
+        status: result.saved ? "saved" : "not_saved",
+        question_id: id,
+        date: prompt&.entry&.date&.iso8601,
+        question: prompt&.body.presence,
+        saved_message: prompt&.message,
+        changed: result.changed,
+        note: result.saved ? (result.changed ? "Saved the message." : "The message was already exactly this; nothing changed.") : "Nothing was changed: #{result.reason}"
+      }.compact
+      raise ToolError.new(data[:note], data) unless result.saved
+
       data
     end
 

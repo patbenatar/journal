@@ -87,6 +87,14 @@ bridge as phase 2 behind a quick feasibility test.
     user's writing) and `submit_todays_questions` (fills open slots in order via
     `Prompts::Submit`, `source: "chatgpt"`; answered slots are never touched, so
     re-runs replace rather than pile up).
+  - Carrying questions forward (Dec 19): `get_journal_questions` (≤31 days)
+    lists every question assigned each day, answered or not, with its full
+    message, a stable `question_id` and `slot_id` (the template it came from),
+    but never the answers; days with no page say so. `submit_todays_questions`
+    items can name a `slot_id` and `carried_from` (an earlier question's id: it
+    keeps `first_assigned_on` and, unless given, its message).
+    `update_question_message` changes only one question's message
+    (`Prompts::UpdateMessage`), any day, answered or not; retries are no-ops.
   - Reading (Dec 7): `list_journal_pages`, `read_journal_pages` (≤31 days) and
     `search_journal` let ChatGPT read and search what the user wrote.
   - Per-user setting `fresh_question_source` (`app` | `chatgpt`). In ChatGPT

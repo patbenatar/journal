@@ -149,9 +149,15 @@ keep the `js` service running or `npm run build`).
 - **The ChatGPT connector** is an MCP server at `/mcp` behind the app's own
   OAuth 2.1 server (`app/controllers/oauth`, `app/services/oauth`,
   `app/services/mcp/server.rb`). MCP tools call the same services as the UI
-  (`Entries::Open`, `Prompts::Submit`). Only the reading tools
+  (`Entries::Open`, `Prompts::Submit`, `Prompts::History`,
+  `Prompts::UpdateMessage`). Only the reading tools
   (`list_journal_pages`, `read_journal_pages`, `search_journal`) return the
-  user's writing, and only their own.
+  user's writing, and only their own; `get_journal_questions` says whether a
+  question was answered, never the answer. Unanswered questions carry forward
+  by `carried_from` (keeps `entry_prompts.first_assigned_on`), matched to
+  today's slots by `slot_id` (the prompt template's id).
+  `update_question_message` changes only the message: never the question, the
+  answer or `completed_at`.
   Every token request and MCP call is recorded as a `ConnectorEvent` (kept 90
   days, outcomes and counts only, never writing, questions, location or
   credentials); `origin` tells a scheduled ChatGPT run ("unattended") from one

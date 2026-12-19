@@ -149,7 +149,7 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
     token = connect!["access_token"]
     assert_equal "journal", rpc(token, "initialize", protocolVersion: "2025-06-18").dig("result", "serverInfo", "name")
     tools = rpc(token, "tools/list").dig("result", "tools")
-    assert_equal %w[get_todays_questions submit_todays_questions list_journal_pages read_journal_pages search_journal], tools.map { |t| t["name"] }
+    assert_equal %w[get_todays_questions submit_todays_questions get_journal_questions update_question_message list_journal_pages read_journal_pages search_journal], tools.map { |t| t["name"] }
     assert tools.first.dig("annotations", "readOnlyHint")
 
     data = rpc(token, "tools/call", name: "get_todays_questions", arguments: {}).dig("result", "structuredContent")
@@ -177,6 +177,16 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
 
     assert_not @user.entries.exists?
     assert_equal "Theirs", other.entries.sole.entry_prompts.random.sole.body
+
+    # Their questions can't be read or changed with this user's token.
+    theirs = other.entries.sole.entry_prompts.random.sole
+    reset! # sign the other user out of this browser
+    token = connect!["access_token"]
+    days = rpc(token, "tools/call", name: "get_journal_questions", arguments: { from: @user.today.iso8601 }).dig("result", "structuredContent", "days")
+    assert_not_includes days.sole["questions"].map { |q| q["question_id"] }, theirs.id
+    result = rpc(token, "tools/call", name: "update_question_message", arguments: { question_id: theirs.id, message: "Mine" })["result"]
+    assert result["isError"]
+    assert_equal "", theirs.reload.message
   end
 
   test "disconnecting in settings revokes the connection" do
