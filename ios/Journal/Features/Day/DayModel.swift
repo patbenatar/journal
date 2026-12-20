@@ -21,8 +21,9 @@ enum HorizonKey: Hashable, Sendable {
 }
 
 /// One day's page: its questions and everything typed into them. Every
-/// field autosaves through a `FieldSaver`; server refreshes only ever merge
-/// pending questions' text/status, never anything the user is typing.
+/// change goes into the outbox (SaveCenter), and the page is kept on the
+/// device as it stands, so it opens and can be written in offline. A page
+/// from the server never overwrites a change still on its way.
 @MainActor
 @Observable
 final class DayModel {
@@ -53,28 +54,19 @@ final class DayModel {
         didSet { UserDefaults.standard.set(showAll, forKey: Self.showAllKey) }
     }
 
-    @ObservationIgnored private let client: APIClient
-    @ObservationIgnored private weak var center: SaveCenter?
-    @ObservationIgnored private var savers: [String: FieldSaver] = [:]
+    @ObservationIgnored private let saves: SaveCenter
     @ObservationIgnored var onUnauthenticated: @MainActor () -> Void = {}
     /// Layout measurements for gliding an opened card to the top: where the
     /// cards start on the page, and the height of a stacked card's line.
     @ObservationIgnored var cardsTop: CGFloat?
     @ObservationIgnored var stackedRowHeight: CGFloat = 22
-    /// Renewals whose tick (or undo) hasn't reached the server yet; a reload
-    /// keeps them as they are on screen.
-    @ObservationIgnored private var renewalsSaving: [Int: Int] = [:]
-    /// Questions whose "done" hasn't reached the server yet.
-    @ObservationIgnored private var promptsSaving: [Int: Int] = [:]
-
     static let showAllKey = "journal.dayView.showAll"
     static let renewalsExpandedKey = "journal.renewals.expanded"
 
-    init(date: DayDate, today: DayDate, client: APIClient, center: SaveCenter?) {
+    init(date: DayDate, today: DayDate, saves: SaveCenter) {
         self.date = date
         self.isToday = date == today
-        self.client = client
-        self.center = center
+        self.saves = saves
         self.showAll = UserDefaults.standard.bool(forKey: Self.showAllKey)
         self.renewalsExpanded = UserDefaults.standard.bool(forKey: Self.renewalsExpandedKey)
         if date > today { state = .future }
@@ -101,50 +93,137 @@ final class DayModel {
 
     // MARK: Loading
 
+    /// The file the page is kept in on the device.
+    static func cacheName(_ date: DayDate) -> String { "entry-\(date.iso)" }
+
+    /// Shows the copy kept on the device at once, then the server's.
+    /// Offline, the kept copy stands; a new day with none is laid out from
+    /// the Settings kept on the device.
     func load() async {
         guard state != .future else { return }
+        if state != .ready, let kept: Entry = saves.store.load(Self.cacheName(date)) { adopt(kept, fromServer: false) }
+        // A page laid out offline waits for the server to lay out its own;
+        // the outbox matches them up, then this reloads.
+        if saves.hasPending(layoutKey) { saves.kick(); return }
         do {
-            adopt(try await client.get("/api/entries/\(date.iso)"))
+            // A page fetched while a change of ours reached the server is
+            // from before it (and would undo it): fetch again.
+            var fetched: Entry
+            var attempts = 0
+            repeat {
+                let saved = saves.savedTick
+                fetched = try await saves.fetch("/api/entries/\(date.iso)")
+                attempts += 1
+                if saves.savedTick == saved { break }
+            } while attempts < 5
+            adopt(fetched, fromServer: true)
         } catch APIError.notFound {
-            state = .missing
+            if state != .ready { state = .missing }
         } catch APIError.unauthenticated {
             onUnauthenticated()
+        } catch APIError.network {
+            guard state != .ready else { return }
+            if isToday && layOutOffline() { return }
+            state = .failed(isToday
+                ? "You're offline, and today's page isn't on this device yet. It will open when you're back online."
+                : "You're offline, and this day isn't on this device yet. It will open when you're back online.")
         } catch {
             if state != .ready { state = .failed(error.localizedDescription) }
         }
     }
 
-    /// Starts a page for a past day that has none.
+    /// Starts a page for a past day that has none (needs the server).
     func start() async {
         state = .loading
         do {
-            adopt(try await client.send("POST", "/api/entries/\(date.iso)", body: EmptyBody()))
+            adopt(try await saves.send("POST", "/api/entries/\(date.iso)", body: EmptyBody()), fromServer: true)
+        } catch APIError.network {
+            state = .failed("You're offline. You can start this page when you're back online.")
         } catch {
             state = .failed(error.localizedDescription)
         }
     }
 
-    private func adopt(_ entry: Entry) {
-        let localPrompts = Dictionary(uniqueKeysWithValues: prompts.map { ($0.id, $0) })
-        prompts = entry.prompts.sorted { $0.position < $1.position }.map { p in
-            // An answer still on its way (or its "done") stays as it is on screen.
-            guard promptsSaving[p.id] != nil || saver(responseKey(p.id))?.isDirty == true, let local = localPrompts[p.id] else { return p }
+    /// Lays out today's page from the Settings kept on the device, as the
+    /// server would: the everyday questions, a slot for each fresh one (it
+    /// comes once the server can write it), the renewals due today. Returns
+    /// false if Settings were never kept.
+    private func layOutOffline() -> Bool {
+        guard let templates: [PromptTemplate] = saves.store.load(SettingsModel.templatesName) else { return false }
+        let kept: [Renewal] = saves.store.load(SettingsModel.renewalsName) ?? []
+        let chatgpt = saves.store.load("me", as: Me.self)?.freshQuestionSource == .chatgpt
+        var layout = PageLayout(date: date.iso)
+        var list: [EntryPrompt] = []
+        let usable = templates.filter { $0.active && !$0.body.trimmingCharacters(in: .whitespaces).isEmpty }.sorted { $0.position < $1.position }
+        for kind in [PromptKind.fixed, .random] {
+            for t in usable where t.kind == kind {
+                let id = saves.newLocalID()
+                layout.prompts[id] = t.id
+                list.append(EntryPrompt(id: id, kind: kind, status: kind == .fixed ? .ready : .pending,
+                                        source: kind == .fixed ? "template" : (chatgpt ? "chatgpt" : "openai"),
+                                        body: kind == .fixed ? t.body : "", message: kind == .fixed ? t.message.flatMap { $0.isEmpty ? nil : $0 } : nil,
+                                        response: "", position: list.count + 1, completedAt: nil, templateId: t.id))
+            }
+        }
+        var rows: [EntryRenewal] = []
+        for r in kept.sorted(by: { $0.position < $1.position }) where r.everyNDays <= 1 || r.upcoming.contains(date.iso) {
+            let id = saves.newLocalID()
+            layout.renewals[id] = r.id
+            rows.append(EntryRenewal(id: id, renewalId: r.id, name: r.name, inspiration: nil, message: r.message.isEmpty ? nil : r.message,
+                                     everyNDays: r.everyNDays, done: false, completedAt: nil))
+        }
+        saves.put(OutboxOp(key: layoutKey, method: "GET", path: "/api/entries/\(date.iso)", layout: layout))
+        adopt(Entry(date: date.iso, notes: "", prompts: list, renewals: rows), fromServer: false)
+        return true
+    }
+
+    /// A page from the server, or the copy kept on the device. The server's
+    /// never replaces a change still on its way: what's typed, a question
+    /// marked done or removed or asked for again, a renewal ticked, a
+    /// question added on this device.
+    private func adopt(_ incoming: Entry, fromServer: Bool) {
+        let entry = fromServer ? saves.localize(incoming) : incoming
+        let mine = Dictionary(prompts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var list = entry.prompts.filter { !(fromServer && saves.hasPending(removeKey($0.id))) }.map { p -> EntryPrompt in
+            guard fromServer, let local = mine[p.id] else { return p }
             var kept = p
-            kept.completedAt = local.completedAt
+            if saves.hasPending(doneKey(p.id)) || saves.hasPending(responseKey(p.id)) { kept.completedAt = local.completedAt }
+            if saves.hasPending(regenerateKey(p.id)) {
+                kept.status = local.status
+                kept.body = local.body
+                kept.source = local.source
+                kept.message = local.message
+            }
             return kept
         }
-        for p in prompts {
-            // Never overwrite what's been typed since the page loaded.
-            if saver(responseKey(p.id))?.isDirty != true { responses[p.id] = p.response }
-            if saver(bodyKey(p.id))?.isDirty != true { bodies[p.id] = p.body }
+        if fromServer {
+            for p in prompts where saves.hasPending(createKey(p.id)) && !list.contains(where: { $0.id == p.id }) { list.append(p) }
         }
-        if saver(notesKey)?.isDirty != true { notes = entry.notes }
-        let local = Dictionary(uniqueKeysWithValues: renewals.map { ($0.id, $0) })
+        prompts = list.sorted { $0.position < $1.position }
+        for p in prompts {
+            if !fromServer || !saves.hasPending(responseKey(p.id)) { responses[p.id] = p.response }
+            if !fromServer || !saves.hasPending(bodyKey(p.id)) { bodies[p.id] = p.body }
+        }
+        if !fromServer || !saves.hasPending(notesKey) { notes = entry.notes }
+        let localRenewals = Dictionary(renewals.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         renewals = (entry.renewals ?? []).map { r in
-            renewalsSaving[r.id] != nil ? (local[r.id] ?? r) : r
+            fromServer && saves.hasPending(renewalKey(r.id)) ? (localRenewals[r.id] ?? r) : r
         }
         if active == nil { active = firstUnanswered }
         state = .ready
+        keep()
+    }
+
+    /// Keeps the page as it stands on the device.
+    private func keep() {
+        guard state == .ready else { return }
+        let snapshot = Entry(date: date.iso, notes: notes, prompts: prompts.map { p in
+            var p = p
+            p.response = response(p.id)
+            if p.kind == .custom { p.body = body(p.id) }
+            return p
+        }, renewals: renewals)
+        saves.store.save(snapshot, Self.cacheName(date))
     }
 
     /// Opens on the first question that hasn't been answered yet.
@@ -154,102 +233,94 @@ final class DayModel {
     /// text and status are merged in.
     func pollWhilePending() async {
         while hasPending, !Task.isCancelled {
-            try? await Task.sleep(for: onlyWaitingForChatGPT ? .seconds(30) : .seconds(2.5))
-            guard !Task.isCancelled, let fresh: Entry = try? await client.get("/api/entries/\(date.iso)") else { continue }
-            let byId = Dictionary(uniqueKeysWithValues: fresh.prompts.map { ($0.id, $0) })
+            try? await Task.sleep(for: saves.offline ? .seconds(15) : onlyWaitingForChatGPT ? .seconds(30) : .seconds(2.5))
+            guard !Task.isCancelled, !saves.hasPending(layoutKey),
+                  let fetched: Entry = try? await saves.fetch("/api/entries/\(date.iso)") else { continue }
+            let byId = Dictionary(saves.localize(fetched).prompts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             prompts = prompts.map { p in
-                guard p.status == .pending, let f = byId[p.id] else { return p }
+                guard p.status == .pending, !saves.hasPending(regenerateKey(p.id)), let f = byId[p.id] else { return p }
                 var updated = p
                 updated.status = f.status
                 updated.body = f.body
                 updated.source = f.source
+                updated.message = f.message
                 return updated
             }
+            keep()
         }
     }
 
     // MARK: Writing
 
+    /// How long typing rests before it's sent.
+    static let typingPause: Duration = .milliseconds(600)
+
     func setResponse(_ id: Int, _ value: String) {
-        let saver = saverFor(responseKey(id), initial: response(id)) { [client] v in
-            try await client.send("PATCH", "/api/entry_prompts/\(id)", body: ["entry_prompt": ["response": v]])
-        }
         responses[id] = value
-        saver.update(value)
+        saves.save(responseKey(id), "PATCH", "/api/entry_prompts/\(id)", body: ["entry_prompt": ["response": value]], after: Self.typingPause)
         // Erasing the answer takes it back off the line (the server does the same).
         if Self.words(value) == 0 { replace(id) { $0.completedAt = nil } }
+        keep()
     }
 
     func setBody(_ id: Int, _ value: String) {
-        let saver = saverFor(bodyKey(id), initial: body(id)) { [client] v in
-            try await client.send("PATCH", "/api/entry_prompts/\(id)", body: ["entry_prompt": ["body": v]])
-        }
         bodies[id] = value
-        saver.update(value)
+        saves.save(bodyKey(id), "PATCH", "/api/entry_prompts/\(id)", body: ["entry_prompt": ["body": value]], after: Self.typingPause)
+        keep()
     }
 
     func setNotes(_ value: String) {
-        let saver = saverFor(notesKey, initial: notes) { [client, date] v in
-            try await client.send("PATCH", "/api/entries/\(date.iso)", body: ["entry": ["notes": v]])
-        }
         notes = value
-        saver.update(value)
+        saves.save(notesKey, "PATCH", "/api/entries/\(date.iso)", body: ["entry": ["notes": value]], after: Self.typingPause)
+        keep()
     }
 
+    /// Sends everything now, without waiting for typing to settle.
     func flush() async {
-        for saver in savers.values { await saver.flush() }
+        saves.sendNow()
     }
 
     private func responseKey(_ id: Int) -> String { "prompt-\(id)-response" }
     private func bodyKey(_ id: Int) -> String { "prompt-\(id)-body" }
+    private func doneKey(_ id: Int) -> String { "prompt-\(id)-done" }
+    private func createKey(_ id: Int) -> String { "prompt-\(id)-create" }
+    private func removeKey(_ id: Int) -> String { "prompt-\(id)-remove" }
+    private func regenerateKey(_ id: Int) -> String { "prompt-\(id)-regenerate" }
+    private func renewalKey(_ id: Int) -> String { "entry-renewal-\(id)-done" }
     private var notesKey: String { "notes-\(date.iso)" }
-
-    private func saver(_ key: String) -> FieldSaver? { savers[key] }
-
-    /// The field's saver, made on first edit from the value it started with.
-    private func saverFor(_ key: String, initial: String, save: @escaping @MainActor (String) async throws -> Void) -> FieldSaver {
-        if let existing = savers[key] { return existing }
-        let saver = FieldSaver(key: key, value: initial, center: center, save: save)
-        savers[key] = saver
-        return saver
-    }
+    private var layoutKey: String { "page-\(date.iso)-layout" }
 
     // MARK: Questions
 
-    /// Adds a question of your own to this page; returns its card.
+    /// Adds a question of your own to this page; returns its card. It's
+    /// there at once, online or not; the server hears of it in turn.
     func addQuestion() async -> CardKey? {
-        do {
-            let created: EntryPrompt = try await client.send("POST", "/api/entries/\(date.iso)/prompts", body: ["entry_prompt": ["body": ""]])
-            prompts.append(created)
-            responses[created.id] = ""
-            bodies[created.id] = ""
-            active = .prompt(created.id)
-            return .prompt(created.id)
-        } catch {
-            return nil
-        }
+        let id = saves.newLocalID()
+        let position = (prompts.map(\.position).max() ?? 0) + 1
+        prompts.append(EntryPrompt(id: id, kind: .custom, status: .ready, source: "user", body: "", message: nil,
+                                   response: "", position: position, completedAt: nil))
+        responses[id] = ""
+        bodies[id] = ""
+        active = .prompt(id)
+        saves.save(createKey(id), "POST", "/api/entries/\(date.iso)/prompts", body: ["entry_prompt": ["body": ""]], creates: id)
+        keep()
+        return .prompt(id)
     }
 
     func remove(_ prompt: EntryPrompt) async {
-        let index = prompts.firstIndex(of: prompt)
         prompts.removeAll { $0.id == prompt.id }
         if active == .prompt(prompt.id) { active = nil }
-        do {
-            try await client.delete("/api/entry_prompts/\(prompt.id)")
-        } catch {
-            prompts.insert(prompt, at: min(index ?? prompts.count, prompts.count))
-        }
+        saves.save(removeKey(prompt.id), "DELETE", "/api/entry_prompts/\(prompt.id)", body: EmptyBody())
+        keep()
     }
 
     /// Asks for a different question in a fresh-question slot (or, while
-    /// waiting on ChatGPT, has the app write one now).
+    /// waiting on ChatGPT, has the app write one now). Offline, it's asked
+    /// for once the server can be reached.
     func regenerate(_ prompt: EntryPrompt) async {
-        replace(prompt.id) { $0.status = .pending; $0.body = ""; $0.source = "openai" }
-        do {
-            try await client.send("POST", "/api/entry_prompts/\(prompt.id)/regenerate", body: EmptyBody())
-        } catch {
-            replace(prompt.id) { $0 = prompt }
-        }
+        replace(prompt.id) { $0.status = .pending; $0.body = ""; $0.message = nil; $0.source = "openai" }
+        saves.save(regenerateKey(prompt.id), "POST", "/api/entry_prompts/\(prompt.id)/regenerate", body: EmptyBody())
+        keep()
     }
 
     // MARK: The horizon line
@@ -309,23 +380,13 @@ final class DayModel {
     func markPromptDone(_ id: Int) -> Bool {
         guard hasEnoughWords(id), let i = prompts.firstIndex(where: { $0.id == id }), !prompts[i].done else { return false }
         prompts[i].completedAt = Date()
-        let text = response(id)
-        promptsSaving[id, default: 0] += 1
-        Task {
-            defer {
-                promptsSaving[id, default: 1] -= 1
-                if promptsSaving[id] == 0 { promptsSaving[id] = nil }
-            }
-            do {
-                let saved: PromptSaved = try await client.send("PATCH", "/api/entry_prompts/\(id)", body: PromptDoneBody(entryPrompt: .init(response: text, done: true)))
-                // Keep the server's time (the first time it counted).
-                if saved.done, let at = saved.completedAt { replace(id) { if $0.done { $0.completedAt = at } } }
-            } catch APIError.unauthenticated {
-                onUnauthenticated()
-            } catch {
-                // Offline: it stays done here; the next load tells the truth.
-            }
+        saves.save(doneKey(id), "PATCH", "/api/entry_prompts/\(id)", body: PromptDoneBody(entryPrompt: .init(response: response(id), done: true))) { [weak self] data in
+            // Keep the server's time (the first time it counted).
+            guard let saved = try? APIClient.decoder.decode(PromptSaved.self, from: data), saved.done, let at = saved.completedAt else { return }
+            self?.replace(id) { if $0.done { $0.completedAt = at } }
+            self?.keep()
         }
+        keep()
         return true
     }
 
@@ -340,28 +401,13 @@ final class DayModel {
     var renewalsDone: Int { renewals.filter(\.done).count }
     var allRenewalsDone: Bool { !renewals.isEmpty && renewals.allSatisfy(\.done) }
 
-    /// Ticks a renewal off (or undoes it) at once, then saves; puts it back
-    /// if the save fails.
+    /// Ticks a renewal off (or undoes it) at once; the outbox sends it.
     func setRenewal(_ id: Int, done: Bool) {
         guard let i = renewals.firstIndex(where: { $0.id == id }), renewals[i].done != done else { return }
-        let before = renewals[i]
         renewals[i].done = done
         renewals[i].completedAt = done ? Date() : nil
-        renewalsSaving[id, default: 0] += 1
-        Task {
-            defer {
-                renewalsSaving[id, default: 1] -= 1
-                if renewalsSaving[id] == 0 { renewalsSaving[id] = nil }
-            }
-            do {
-                let saved: EntryRenewal = try await client.send("PATCH", "/api/entry_renewals/\(id)", body: ["entry_renewal": ["done": done]])
-                if let j = renewals.firstIndex(where: { $0.id == id }), renewals[j].done == saved.done { renewals[j] = saved }
-            } catch APIError.unauthenticated {
-                onUnauthenticated()
-            } catch {
-                if let j = renewals.firstIndex(where: { $0.id == id }), renewals[j].done == done { renewals[j] = before }
-            }
-        }
+        saves.save(renewalKey(id), "PATCH", "/api/entry_renewals/\(id)", body: ["entry_renewal": ["done": done]])
+        keep()
     }
 
     private func replace(_ id: Int, _ change: (inout EntryPrompt) -> Void) {

@@ -13,7 +13,7 @@ struct PastDaysView: View {
     var body: some View {
         List {
             if failed {
-                EmptyPage(title: "Your pages didn't load.", message: "Check your connection, then try again.", action: "Try again") {
+                EmptyPage(title: "Your pages didn't load.", message: "They'll open when you're back online.", action: "Try again") {
                     Task { await load() }
                 }
                 .listRowBackground(Color.clear)
@@ -73,12 +73,20 @@ struct PastDaysView: View {
         openDay(date)
     }
 
+    /// The latest pages, kept on the device so the list opens offline.
+    private static let keptName = "past-days"
+
     private func load() async {
+        if entries == nil, let kept: EntriesPage = session.store.load(Self.keptName) {
+            entries = kept.entries
+            hasMore = kept.hasMore
+        }
         do {
-            let page: EntriesPage = try await session.client.get("/api/entries")
+            let page: EntriesPage = try await session.saves.fetch("/api/entries")
             entries = page.entries
             hasMore = page.hasMore
             failed = false
+            session.store.save(page, Self.keptName)
         } catch APIError.unauthenticated {
             session.signOutLocally()
         } catch {
@@ -90,7 +98,7 @@ struct PastDaysView: View {
         guard hasMore, !loadingMore, let last = entries?.last else { return }
         loadingMore = true
         defer { loadingMore = false }
-        if let page: EntriesPage = try? await session.client.get("/api/entries?before=\(last.date)") {
+        if let page: EntriesPage = try? await session.saves.fetch("/api/entries?before=\(last.date)") {
             entries?.append(contentsOf: page.entries)
             hasMore = page.hasMore
         }

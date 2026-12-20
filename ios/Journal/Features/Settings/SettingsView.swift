@@ -47,11 +47,17 @@ struct SettingsView: View {
             }
         }
         .task {
-            if model == nil { model = SettingsModel(session: session, center: saves) }
+            if model == nil { model = SettingsModel(session: session) }
             await model?.load()
         }
-        .confirmationDialog("Sign out of your journal on this iPhone?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+        // Changes made offline have reached the server: show its Settings.
+        .onChange(of: saves.syncedTick) { Task { await model?.load() } }
+        .confirmationDialog("Sign out of your journal on this device?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+        } message: {
+            if !saves.ops.isEmpty {
+                Text("Some changes on this device haven't reached your journal yet. Signing out while offline loses them.")
+            }
         }
         .alert("Disconnect \(disconnecting?.name ?? "ChatGPT")?", isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } })) {
             Button("Disconnect", role: .destructive) {
@@ -119,13 +125,17 @@ struct SettingsView: View {
         }
         .onChange(of: model.focusTemplate) { _, id in
             guard let id else { return }
-            focusedTemplate = id
             model.focusTemplate = nil
+            // A row made on the device appears at once; let it reach the
+            // list before the cursor goes in.
+            Task { try? await Task.sleep(for: .milliseconds(150)); focusedTemplate = id }
         }
         .onChange(of: model.focusRenewal) { _, id in
             guard let id else { return }
-            focusedRenewal = id
             model.focusRenewal = nil
+            // A row made on the device appears at once; let it reach the
+            // list before the cursor goes in.
+            Task { try? await Task.sleep(for: .milliseconds(150)); focusedRenewal = id }
         }
         .overlay {
             if model.failed {

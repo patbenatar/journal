@@ -9,6 +9,10 @@ import Foundation
 ///   -ui-hour 6.5             the horizon's time of day (0–24, fractional)
 ///   -ui-latency 1200         fixture responses take this long (default 120ms)
 ///   -ui-dark                 dark appearance
+///   -ui-offline              no request reaches the server
+///   -ui-keep-store           keep what the last launch kept on the device
+///                            (otherwise it starts empty)
+///   -ui-forget-today         …except today's page, as on a new day
 enum UITestLaunch {
     static func value(after flag: String) -> String? {
         let args = ProcessInfo.processInfo.arguments
@@ -20,4 +24,11 @@ enum UITestLaunch {
     static var route: String? { value(after: "-ui-route") }
     static var hour: Double? { value(after: "-ui-hour").flatMap(Double.init) }
     static var latencyMilliseconds: Int? { value(after: "-ui-latency").flatMap(Int.init) }
+    static var offline: Bool { flag("-ui-offline") }
+    static var keepStore: Bool { flag("-ui-keep-store") }
+    static var forgetToday: Bool { flag("-ui-forget-today") }
+
+    private static func flag(_ name: String) -> Bool {
+        AppEnvironment.isUITesting && ProcessInfo.processInfo.arguments.contains(name)
+    }
 }

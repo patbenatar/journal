@@ -223,7 +223,8 @@ final class DayTests: JournalUITestCase {
     func testAddingYourOwnQuestion() {
         let app = waitForToday(launch())
         app.buttons["add-prompt"].tap()
-        let body = el(app, "prompt-body-501")
+        // Made on the device first, with a local id until the server has it.
+        let body = el(app, "prompt-body--1")
         XCTAssertTrue(body.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         dismissKeyboardTip(app)

@@ -27,6 +27,7 @@ final class ScrollTracker {
 struct DayView: View {
     @State private var model: DayModel
     @Environment(Session.self) private var session
+    @Environment(SaveCenter.self) private var saves
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focus: DayFocus?
@@ -54,8 +55,8 @@ struct DayView: View {
     /// toolbar icon; past pages don't.
     private let menu: AppMenu?
 
-    init(date: DayDate, today: DayDate, client: APIClient, center: SaveCenter, menu: AppMenu? = nil) {
-        _model = State(initialValue: DayModel(date: date, today: today, client: client, center: center))
+    init(date: DayDate, today: DayDate, saves: SaveCenter, menu: AppMenu? = nil) {
+        _model = State(initialValue: DayModel(date: date, today: today, saves: saves))
         self.menu = menu
     }
 
@@ -125,6 +126,8 @@ struct DayView: View {
             await model.load()
         }
         .task(id: model.hasPending) { await model.pollWhilePending() }
+        // Changes made offline have reached the server: show its page.
+        .onChange(of: saves.syncedTick) { Task { await model.load() } }
         .task {
             // The colours drift so slowly that a minute's step can't be seen.
             while !Task.isCancelled {
@@ -254,12 +257,13 @@ struct DayView: View {
             // A focus request made before the field exists (or while it's
             // still settling) is dropped, even though `focus` reads back as
             // set, so keep asking until a field really has the cursor.
-            for attempt in 0..<25 {
+            // (A card just made on the device can take a moment longer.)
+            for attempt in 0..<50 {
                 focus = field
                 try? await Task.sleep(for: .milliseconds(60))
                 guard focus == field || focus == nil else { return }
                 if focus == field, UIResponder.current is UIKeyInput { return }
-                if attempt < 24 { focus = nil }
+                if attempt < 49 { focus = nil }
             }
         }
     }
@@ -332,6 +336,9 @@ struct DayView: View {
 
     private func addQuestion() async {
         guard let key = await model.addQuestion() else { return }
+        // It's made on the device at once; let its card reach the page
+        // before it opens and takes the cursor.
+        try? await Task.sleep(for: .milliseconds(150))
         open(key)
     }
 }
@@ -420,6 +427,7 @@ private struct DayCards: View {
 /// contents fade from the one-line label to the question and writing area.
 private struct DayCard: View {
     @Environment(\.dayPalette) private var palette
+    @Environment(SaveCenter.self) private var saves
     @Bindable var model: DayModel
     let key: CardKey
     let mode: CardMode
@@ -495,7 +503,7 @@ private struct DayCard: View {
     }
 
     private var label: String {
-        if let prompt { return PromptCardContent.stackedLabel(prompt, body: model.body(prompt.id)) }
+        if let prompt { return PromptCardContent.stackedLabel(prompt, body: model.body(prompt.id), offline: saves.offline) }
         return NotesCardContent.question
     }
 }
@@ -541,6 +549,7 @@ struct PromptCardContent: View {
     @Bindable var model: DayModel
     let prompt: EntryPrompt
     let mode: CardMode
+    @Environment(SaveCenter.self) private var saves
     var focus: FocusState<DayFocus?>.Binding
     @State private var confirmingRemove = false
     /// Its message is open in a sheet.
@@ -553,10 +562,10 @@ struct PromptCardContent: View {
     /// Has a few words, isn't done yet: a pause will make it count.
     private var waiting: Bool { !prompt.done && model.hasEnoughWords(prompt.id) }
 
-    static func stackedLabel(_ prompt: EntryPrompt, body: String) -> String {
+    static func stackedLabel(_ prompt: EntryPrompt, body: String, offline: Bool = false) -> String {
         if prompt.waitingForChatGPT { return "ChatGPT hasn't written this one yet." }
         switch prompt.status {
-        case .pending: return "Finding a question for you…"
+        case .pending: return offline ? "Your fresh question comes when you're back online." : "Finding a question for you…"
         case .failed: return "No question came through this time."
         case .ready:
             let text = prompt.kind == .custom ? body : prompt.body
@@ -647,6 +656,13 @@ struct PromptCardContent: View {
                 Text("It will appear here when it does.").font(.system(size: 14)).foregroundStyle(palette.soft)
             }
             .accessibilityIdentifier("prompt-waiting")
+        } else if prompt.status == .pending && saves.offline {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Your fresh question comes when you're back online.").font(.serif(18)).foregroundStyle(palette.soft)
+                Text("You can write in the other cards meanwhile.").font(.system(size: 14)).foregroundStyle(palette.soft)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("prompt-offline")
         } else if prompt.status == .pending {
             VStack(alignment: .leading, spacing: 12) {
                 ShimmerLine(widthFraction: 0.92)

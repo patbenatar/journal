@@ -49,9 +49,8 @@ private struct SavesFailTransport: APITransport {
 @MainActor
 @Suite struct DayModelRenewalTests {
     private func model(_ transport: APITransport = FixtureTransport()) -> DayModel {
-        let today = DayDate(Date())
         UserDefaults.standard.removeObject(forKey: DayModel.renewalsExpandedKey)
-        return DayModel(date: today, today: today, client: APIClient(transport: transport, tokenProvider: { "t" }), center: nil)
+        return TestSaves.day(TestSaves.make(transport))
     }
 
     @Test func tickingOneOffShowsAtOnceAndSticks() async throws {
@@ -67,13 +66,15 @@ private struct SavesFailTransport: APITransport {
         #expect(m.renewalsDone == 2, "the server kept it")
     }
 
-    @Test func aFailedSavePutsItBack() async throws {
-        let m = model(SavesFailTransport())
+    @Test func aSaveThatFailsKeepsTheTickAndKeepsTrying() async throws {
+        let saves = TestSaves.make(SavesFailTransport())
+        let m = TestSaves.day(saves)
         await m.load()
         m.setRenewal(41, done: true)
         #expect(m.renewals.first?.done == true)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(m.renewals.first?.done == false)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(m.renewals.first?.done == true, "it isn't taken back")
+        #expect(saves.hasPending("entry-renewal-41-done"), "it's still on its way")
     }
 
     @Test func allDoneOnlyWhenEveryOneIs() async {
@@ -90,7 +91,7 @@ private struct SavesFailTransport: APITransport {
         let m = model()
         #expect(!m.renewalsExpanded)
         m.renewalsExpanded = true
-        let again = DayModel(date: m.date, today: m.date, client: APIClient(transport: FixtureTransport(), tokenProvider: { "t" }), center: nil)
+        let again = TestSaves.day(TestSaves.make())
         #expect(again.renewalsExpanded)
         UserDefaults.standard.removeObject(forKey: DayModel.renewalsExpandedKey)
     }
@@ -99,8 +100,7 @@ private struct SavesFailTransport: APITransport {
 @MainActor
 @Suite struct HorizonLineTests {
     private func model(_ scenario: String? = nil) -> DayModel {
-        let today = DayDate(Date())
-        return DayModel(date: today, today: today, client: APIClient(transport: ScenarioTransport(store: FixtureStore(scenario: scenario)), tokenProvider: { "t" }), center: nil)
+        TestSaves.day(TestSaves.make(ScenarioTransport(store: FixtureStore(scenario: scenario))))
     }
 
     @Test func aFewWordsAreThree() {

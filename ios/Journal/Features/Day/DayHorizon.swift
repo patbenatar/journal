@@ -140,6 +140,11 @@ final class HorizonFlights {
                 flights.append(Flight(id: key, from: from, to: to, fromSize: size))
             }
             launched()
+            // A flight lasts at most a second. If its view was rebuilt on
+            // the way and never said it landed, land it anyway, or the
+            // line would wait for it forever and the finale never play.
+            try? await Task.sleep(for: .seconds(2))
+            if inFlight.contains(key) { landed(key, model: model) }
         }
     }
 

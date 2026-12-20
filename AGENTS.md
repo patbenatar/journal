@@ -173,6 +173,12 @@ keep the `js` service running or `npm run build`).
     `ios/PARITY.md`. A change to a JSON shape changes `EntryPresenter`,
     `app/frontend/lib/api.ts` AND `ios/Journal/Models/Models.swift` (plus the
     iOS fixtures in `ios/Journal/Networking/FixtureTransport.swift`).
+  - The iOS app works offline: every change goes through its outbox
+    (`ios/Journal/Sync/SaveCenter.swift`), never straight to the API, and
+    screens keep a copy on the device (`LocalStore`). An API change must
+    still accept a change sent late, in order, and possibly twice: POSTs
+    honour `Idempotency-Key` (`IdempotentCreates`), and page rows carry
+    `template_id` / `renewal_id` so a page laid out offline can be matched.
   - iOS builds and tests run only on GitHub Actions macOS runners
     (`.github/workflows/ios.yml`); UI tests run against fixtures
     (`-ui-testing`) and upload a screenshot of every screen. Pushes to `main`

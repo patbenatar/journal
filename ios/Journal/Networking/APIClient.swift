@@ -22,6 +22,9 @@ struct APIRequest: Sendable, Equatable {
     let method: String
     let path: String
     let body: Data?
+    /// Sent as `Idempotency-Key`: the server answers a repeat of this
+    /// request (a retry that never heard back) without doing it twice.
+    var idempotencyKey: String? = nil
 }
 
 /// Moves a request to the server and returns the status and body. The real
@@ -40,6 +43,8 @@ struct HTTPTransport: APITransport {
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let key = request.idempotencyKey { urlRequest.setValue(key, forHTTPHeaderField: "Idempotency-Key") }
+        urlRequest.timeoutInterval = 30
         do {
             let (data, response) = try await URLSession.shared.data(for: urlRequest)
             return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
@@ -92,6 +97,13 @@ final class APIClient: Sendable {
 
     func delete(_ path: String) async throws {
         _ = try await raw("DELETE", path, body: nil)
+    }
+
+    /// Sends a request as it is and returns the status and body, whatever
+    /// they are (the outbox decides what a status means). Throws only when
+    /// the server couldn't be reached.
+    func perform(_ request: APIRequest) async throws -> (status: Int, body: Data) {
+        try await transport.send(request, token: tokenProvider())
     }
 
     private func raw(_ method: String, _ path: String, body: Data?) async throws -> Data {

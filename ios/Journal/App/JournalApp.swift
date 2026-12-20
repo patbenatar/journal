@@ -3,23 +3,26 @@ import SwiftUI
 @main
 struct JournalApp: App {
     @State private var session = Session()
-    @State private var saves = SaveCenter()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(session)
-                .environment(saves)
+                .environment(session.saves)
                 .preferredColorScheme(AppEnvironment.uiTestColorScheme)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background, .inactive:
-                // Don't lose a word: send pending edits before iOS suspends us.
-                saves.flushAll()
+                // Don't lose a word: everything is written to the device and
+                // sent now, before iOS suspends us.
+                session.store.writePending()
+                session.saves.sendNow()
             case .active:
-                // Catch a new day (the app can stay open past midnight).
+                // Catch a new day (the app can stay open past midnight), and
+                // send anything that waited.
+                session.saves.kick(retryNow: true)
                 if session.state == .signedIn { Task { await session.loadMe() } }
             @unknown default:
                 break

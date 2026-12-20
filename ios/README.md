@@ -34,9 +34,25 @@ The web app's "still water" design, made native:
   The date stays on the page, never in the bar. Where the system keeps the
   status bar and toolbar in a column at the side (the unfolded iPhone Duo),
   the day page has no bar across the top at all: no strip, no blur.
-- Autosave is silent. Only when saving keeps failing (three attempts in a
-  row) does a "Not saved" pill appear in the bottom right, above the
-  keyboard; it stays until a retry gets through.
+- **It works offline** (`Journal/Sync`). `LocalStore` keeps the last copy
+  of each page, Settings and Past days on the device (Application Support,
+  out of backups). Every change goes into `SaveCenter`, an outbox kept there
+  too: typing replaces its field's pending change and is sent after a pause,
+  one request at a time, in order, retried with backoff and the moment the
+  network returns (`NWPathMonitor`), across launches. Things made offline get
+  negative local ids that are swapped for the server's once their create
+  lands (creates carry an `Idempotency-Key`). A new day opened offline is laid
+  out from the kept Settings and matched to the server's page by
+  `template_id` / `renewal_id`; where the server's page already has writing,
+  both are kept. Screens ask `hasPending` so a refresh never overwrites a
+  change on its way, and reload on `syncedTick`. Signing out on purpose
+  forgets everything kept; a token the server revoked keeps the outbox for
+  the same account.
+- Saving is silent. Offline, an "Offline. Your changes are kept here." pill
+  sits in the bottom right, above the keyboard; only when the server keeps
+  refusing (three attempts in a row) does "Not saved yet" appear instead.
+  UI tests: `-ui-offline`, `-ui-keep-store`, `-ui-forget-today` (see
+  `UITestLaunch`).
 - **The horizon** (`Design/Horizon.swift`) follows the real time of day: a sky
   over still water whose colours drift slowly, a sun (or moon) on its arc
   laying a broken path of light on the water, and stars at night. It holds

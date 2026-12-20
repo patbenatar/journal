@@ -19,7 +19,10 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Tapping an open card's question folds it back
 - [x][x] Show all questions (remembered per device)
 - [x][x] Autosave every field (debounce, one in flight, retry, flush on background)
-  - iOS: no "Saved" indicator; "Not saved" shows only after three failed attempts in a row. The web still shows "Saved".
+  - iOS: no "Saved" indicator; "Not saved yet" shows only after the server refuses three times in a row. The web still shows "Saved".
+- [x][x] Works offline (iOS): pages, Settings and Past days are kept on the device; every change waits in an outbox kept there and is sent when the server can be reached, across launches; things made offline get local ids; a new day is laid out from the Settings kept on the device and matched to the server's page later without losing writing. "Offline" shows in the corner.
+  - API: `Idempotency-Key` on POSTs (a retried create isn't repeated); pages carry `template_id` / `renewal_id`.
+  - Web: not offline (it needs the server).
 - [x][x] Add your own question; edit its text
 - [x][x] Remove a question (confirm when answered)
 - [x][x] Ask for a different fresh question; try again after a failure

@@ -15,7 +15,7 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            DayView(date: session.today, today: session.today, client: session.client, center: saves,
+            DayView(date: session.today, today: session.today, saves: saves,
                     menu: AppMenu(onPast: { path.append(.past) }, onSettings: { showingSettings = true }))
                 .id(session.today)
                 .navigationDestination(for: Route.self) { route in
@@ -23,7 +23,7 @@ struct HomeView: View {
                     case .past:
                         PastDaysView { date in path.append(.day(date)) }
                     case .day(let date):
-                        DayView(date: date, today: session.today, client: session.client, center: saves)
+                        DayView(date: date, today: session.today, saves: saves)
                     }
                 }
         }
@@ -59,33 +59,47 @@ struct AppMenu: View {
     }
 }
 
-/// Saving is silent. Only when it keeps failing (several attempts in a row,
-/// see FieldSaver) does a "Not saved" pill appear in the bottom right, above
-/// the keyboard, and it stays until a retry gets through.
+/// Saving is silent. Offline, a quiet pill in the bottom right says so
+/// (changes are kept on the device and sent later). Only when the server
+/// keeps refusing (several attempts in a row, see SaveCenter) does a "Not
+/// saved yet" one appear, and it stays until a retry gets through.
 struct SavedPill: View {
     @Environment(SaveCenter.self) private var saves
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            if saves.status == .failed {
-                Label("Not saved. Check your connection.", systemImage: "exclamationmark.circle")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.rose)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .glassEffect(.regular, in: .capsule)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
-                    .accessibilityElement(children: .combine)
+            switch saves.status {
+            case .offline:
+                pill("Offline. Your changes are kept here.", systemImage: "icloud.slash", color: Color.soft)
+                    .accessibilityIdentifier("offline")
+            case .failed:
+                pill("Not saved yet. Still trying.", systemImage: "exclamationmark.circle", color: Color.rose)
                     .accessibilityIdentifier("save-failed")
+            default:
+                EmptyView()
             }
             // UI tests can't see a save otherwise.
-            if AppEnvironment.isUITesting && saves.savedTick > 0 {
-                Text("Saved").font(.system(size: 2)).opacity(0.02).accessibilityIdentifier("save-saved")
+            if AppEnvironment.isUITesting {
+                if saves.savedTick > 0 {
+                    Text("Saved").font(.system(size: 2)).opacity(0.02).accessibilityIdentifier("save-saved")
+                }
+                Text("\(saves.ops.count)").font(.system(size: 2)).opacity(0.02).accessibilityIdentifier("sync-pending")
             }
         }
-        .animation(.easeOut(duration: 0.25), value: saves.status == .failed)
+        .animation(.easeOut(duration: 0.25), value: saves.status)
         .allowsHitTesting(false)
+    }
+
+    private func pill(_ text: String, systemImage: String, color: Color) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(color)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .glassEffect(.regular, in: .capsule)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
+            .accessibilityElement(children: .combine)
     }
 }
 

@@ -2,16 +2,22 @@ import Foundation
 import Observation
 
 /// The signed-in state of the app. The token lives in the Keychain; the
-/// account (`Me`) is fetched from the API on launch.
+/// account (`Me`) is fetched from the API on launch, and kept on the device
+/// so the app opens offline too. Changes go through `saves` (the outbox),
+/// and what's kept on the device lives in `store`.
 @MainActor
 @Observable
 final class Session {
     enum State: Equatable { case loading, signedOut, signedIn, failed }
 
     private(set) var state: State = .loading
-    var me: Me?
+    var me: Me? {
+        didSet { if let me { store.save(me, "me") } }
+    }
     private(set) var token: String?
     let client: APIClient
+    let store: LocalStore
+    let saves: SaveCenter
     private let tokenBox: TokenBox
 
     init() {
@@ -22,10 +28,21 @@ final class Session {
         token = initial
         tokenBox = box
         client = APIClient(transport: AppEnvironment.makeTransport(), tokenProvider: { box.value })
+        store = LocalStore.standard()
+        saves = SaveCenter(client: client, store: store)
+        saves.onUnauthenticated = { [weak self] in self?.signOutLocally() }
+        saves.watchNetwork()
+        if initial == nil { saves.pause() }
     }
 
-    /// Today, as the server sees it in the user's time zone.
-    var today: DayDate { me.flatMap { DayDate($0.today) } ?? DayDate(Date()) }
+    /// Today, as the server sees it in the user's time zone (which follows
+    /// this device's); offline, a kept copy of the account may be from an
+    /// earlier day, so the device's own date wins once it's later.
+    var today: DayDate {
+        let here = DayDate(Date())
+        guard let server = me.flatMap({ DayDate($0.today) }) else { return here }
+        return max(server, here)
+    }
 
     func restore() async {
         guard token != nil else { state = .signedOut; return }
@@ -33,20 +50,49 @@ final class Session {
     }
 
     /// Fetches the account and keeps its time zone in step with this device,
-    /// so the server's idea of "today" matches the user's.
+    /// so the server's idea of "today" matches the user's. Offline, the copy
+    /// kept on the device stands in.
     func loadMe() async {
         do {
-            var current: Me = try await client.get("/api/me")
+            var current: Me = try await saves.fetch("/api/me")
             let zone = TimeZone.current.identifier
             if current.timeZone != zone {
-                current = try await client.send("PATCH", "/api/me", body: ["user": ["time_zone": zone]])
+                current = try await saves.send("PATCH", "/api/me", body: ["user": ["time_zone": zone]])
             }
-            me = current
+            adopt(current)
             state = .signedIn
+            await keepSettingsCopy()
         } catch APIError.unauthenticated {
             signOutLocally()
         } catch {
-            if me == nil { state = .failed }
+            if me == nil, let kept: Me = store.load("me") { me = kept }
+            if me == nil { state = .failed } else { state = .signedIn }
+        }
+    }
+
+    /// The account from the server. What's kept on the device belongs to one
+    /// account: another one starts afresh. A note still on its way stays as
+    /// typed.
+    private func adopt(_ current: Me) {
+        if let owner: String = store.load("owner"), owner != current.email {
+            store.wipe()
+            saves.reset()
+        }
+        store.save(current.email, "owner")
+        var current = current
+        if saves.hasPending(SettingsModel.personalContextKey), let typed = me?.personalContext { current.personalContext = typed }
+        me = current
+    }
+
+    /// Settings as the server has them, so a new day can be laid out offline
+    /// (DayModel). Skipped while changes to them are still on their way.
+    private func keepSettingsCopy() async {
+        guard !saves.ops.contains(where: { $0.path.contains("prompt_templates") || $0.path.contains("/api/renewals") }) else { return }
+        if let page: PromptTemplatesPage = try? await saves.fetch("/api/prompt_templates") {
+            store.save(page.promptTemplates.map { t in var t = t; t.id = saves.localID(t.id); return t }, SettingsModel.templatesName)
+        }
+        if let page: RenewalsPage = try? await saves.fetch("/api/renewals") {
+            store.save(page.renewals.map { r in var r = r; r.id = saves.localID(r.id); return r }, SettingsModel.renewalsName)
         }
     }
 
@@ -60,6 +106,7 @@ final class Session {
             token = payload.token
             tokenBox.value = payload.token
             await loadMe()
+            saves.resume()
             return state == .signedIn ? nil : "Signed in, but your journal didn't load. Try again."
         } catch APIError.unauthenticated {
             return "That email and password don't match."
@@ -68,15 +115,26 @@ final class Session {
         }
     }
 
+    /// Signing out sends what's still waiting first (briefly), then forgets
+    /// everything kept on the device.
     func signOut() async {
+        _ = await saves.sendAll(timeout: .seconds(5))
         try? await client.delete("/api/session")
-        signOutLocally()
+        signOutLocally(forgetting: true)
     }
 
-    func signOutLocally() {
+    /// Signed out by the server (the token was revoked) keeps the changes
+    /// still on their way, in case the same account signs in again; signing
+    /// out on purpose forgets them.
+    func signOutLocally(forgetting: Bool = false) {
         Keychain.deleteToken()
         token = nil
         tokenBox.value = nil
+        saves.pause()
+        if forgetting {
+            saves.reset()
+            store.wipe()
+        }
         me = nil
         state = .signedOut
     }

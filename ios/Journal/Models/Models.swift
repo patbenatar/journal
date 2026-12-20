@@ -2,9 +2,11 @@ import Foundation
 
 // Shapes of the JSON API. They mirror app/presenters/entry_presenter.rb and
 // the controllers under app/controllers/api (and app/frontend/lib/api.ts) —
-// change them together.
+// change them together. They're Codable so the phone can keep a copy of them
+// (LocalStore). An `id` below zero is a local one: made on this phone and not
+// yet sent (SaveCenter swaps it for the server's).
 
-struct Me: Decodable, Sendable, Equatable {
+struct Me: Codable, Sendable, Equatable {
     var email: String
     var timeZone: String
     /// The user's today, as the server sees it (yyyy-MM-dd).
@@ -22,7 +24,7 @@ enum FreshQuestionSource: String, Codable, Sendable, CaseIterable {
     case app, chatgpt
 }
 
-struct Connection: Decodable, Sendable, Equatable, Identifiable {
+struct Connection: Codable, Sendable, Equatable, Identifiable {
     let id: Int
     let name: String
     let connectedAt: Date
@@ -37,8 +39,8 @@ enum PromptStatus: String, Codable, Sendable {
     case ready, pending, failed
 }
 
-struct EntryPrompt: Decodable, Sendable, Equatable, Identifiable {
-    let id: Int
+struct EntryPrompt: Codable, Sendable, Equatable, Identifiable {
+    var id: Int
     var kind: PromptKind
     var status: PromptStatus
     var source: String
@@ -52,6 +54,9 @@ struct EntryPrompt: Decodable, Sendable, Equatable, Identifiable {
     /// words, then a pause, a fold or leaving the page); nil until then, and
     /// again once the answer is erased. The server's `done` mirrors it.
     var completedAt: Date?
+    /// The Settings question it came from (nil for your own, or once that's
+    /// deleted); how a page laid out offline is matched to the server's.
+    var templateId: Int?
 
     var waitingForChatGPT: Bool { status == .pending && source == "chatgpt" }
     var done: Bool { completedAt != nil }
@@ -59,12 +64,12 @@ struct EntryPrompt: Decodable, Sendable, Equatable, Identifiable {
 
 /// What `PATCH /api/entry_prompts/:id` says back when it's told an answer
 /// counts (`done: true`).
-struct PromptSaved: Decodable, Sendable {
+struct PromptSaved: Codable, Sendable {
     let done: Bool
     let completedAt: Date?
 }
 
-struct Entry: Decodable, Sendable, Equatable {
+struct Entry: Codable, Sendable, Equatable {
     let date: String
     var notes: String
     var prompts: [EntryPrompt]
@@ -73,8 +78,10 @@ struct Entry: Decodable, Sendable, Equatable {
 }
 
 /// A renewal on one day's page, and whether it's done.
-struct EntryRenewal: Decodable, Sendable, Equatable, Identifiable {
-    let id: Int
+struct EntryRenewal: Codable, Sendable, Equatable, Identifiable {
+    var id: Int
+    /// The renewal in Settings it came from (nil once that's deleted, or from older servers).
+    var renewalId: Int?
     var name: String
     /// One of the renewal's ideas, picked for this day (nil when it has none).
     var inspiration: String?
@@ -88,7 +95,7 @@ struct EntryRenewal: Decodable, Sendable, Equatable, Identifiable {
     var occasional: Bool { everyNDays > 1 }
 }
 
-struct EntrySummary: Decodable, Sendable, Equatable, Identifiable {
+struct EntrySummary: Codable, Sendable, Equatable, Identifiable {
     let date: String
     let answered: Int
     let total: Int
@@ -99,13 +106,13 @@ struct EntrySummary: Decodable, Sendable, Equatable, Identifiable {
     var id: String { date }
 }
 
-struct EntriesPage: Decodable, Sendable {
+struct EntriesPage: Codable, Sendable {
     let entries: [EntrySummary]
     let hasMore: Bool
 }
 
-struct PromptTemplate: Decodable, Sendable, Equatable, Identifiable {
-    let id: Int
+struct PromptTemplate: Codable, Sendable, Equatable, Identifiable {
+    var id: Int
     let kind: PromptKind
     var body: String
     /// More to read with an everyday question, opened from its card.
@@ -114,14 +121,14 @@ struct PromptTemplate: Decodable, Sendable, Equatable, Identifiable {
     var position: Int
 }
 
-struct PromptTemplatesPage: Decodable, Sendable {
+struct PromptTemplatesPage: Codable, Sendable {
     let promptTemplates: [PromptTemplate]
 }
 
 /// One of the user's renewals (Settings → Renewals). `everyNDays` is 1 for
 /// every day, or N for once in every N-day window, on a day picked at random.
-struct Renewal: Decodable, Sendable, Equatable, Identifiable {
-    let id: Int
+struct Renewal: Codable, Sendable, Equatable, Identifiable {
+    var id: Int
     var name: String
     var everyNDays: Int
     var position: Int
@@ -133,6 +140,6 @@ struct Renewal: Decodable, Sendable, Equatable, Identifiable {
     var message: String
 }
 
-struct RenewalsPage: Decodable, Sendable {
+struct RenewalsPage: Codable, Sendable {
     let renewals: [Renewal]
 }
