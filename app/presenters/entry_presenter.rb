@@ -15,6 +15,8 @@ module EntryPresenter
   def renewal(row)
     {
       id: row.id,
+      # The renewal in Settings it came from (nil once that's deleted).
+      renewal_id: row.renewal_id,
       name: row.name,
       inspiration: row.inspiration.presence,
       message: row.message.presence,
@@ -25,7 +27,10 @@ module EntryPresenter
   end
 
   def prompt(prompt)
-    prompt.slice(:id, :kind, :status, :source, :body, :response, :position, :completed_at).merge(message: prompt.message.presence, done: prompt.done?)
+    prompt.slice(:id, :kind, :status, :source, :body, :response, :position, :completed_at)
+      .merge(message: prompt.message.presence, done: prompt.done?,
+             # The Settings question it came from (nil for your own, or once that's deleted).
+             template_id: prompt.prompt_template_id)
   end
 
   def summary(entry)

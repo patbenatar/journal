@@ -12,6 +12,9 @@ production:
   prune_connector_events:
     command: "ConnectorEvent.prune"
     schedule: every day at 3:30am
+  prune_api_idempotency_keys:
+    command: "ApiIdempotencyKey.prune"
+    schedule: every day at 3:40am
 
 development:
   prepare_daily_entries:

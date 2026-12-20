@@ -10,9 +10,19 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_20_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "api_idempotency_keys", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "key", null: false
+    t.integer "status", null: false
+    t.text "body", default: "", null: false
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "index_api_idempotency_keys_on_created_at"
+    t.index ["user_id", "key"], name: "index_api_idempotency_keys_on_user_id_and_key", unique: true
+  end
 
   create_table "api_tokens", force: :cascade do |t|
     t.bigint "user_id", null: false
@@ -324,6 +334,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_000001) do
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 
+  add_foreign_key "api_idempotency_keys", "users", on_delete: :cascade
   add_foreign_key "api_tokens", "users"
   add_foreign_key "connector_events", "users", on_delete: :cascade
   add_foreign_key "entries", "users", on_delete: :cascade

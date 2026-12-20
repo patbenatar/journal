@@ -3,6 +3,8 @@ module Api
   # (`Authorization: Bearer <ApiToken>`, no cookie, no CSRF). Every record is
   # reached through current_user.
   class BaseController < ApplicationController
+    include IdempotentCreates
+
     prepend_before_action :authenticate_api_token, if: :bearer_token
     skip_forgery_protection if: :bearer_token
 

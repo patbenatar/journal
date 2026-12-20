@@ -88,6 +88,8 @@ export type EntryPrompt = {
   // Counts on the day's horizon line (components/Horizon.tsx).
   done: boolean
   completed_at: string | null
+  // The Settings question it came from (null for your own, or once deleted).
+  template_id: number | null
 }
 
 export type Entry = {
@@ -101,6 +103,8 @@ export type Entry = {
 // A renewal on one day's page.
 export type EntryRenewal = {
   id: number
+  // The renewal in Settings it came from (null once that's deleted).
+  renewal_id: number | null
   name: string
   // One of the renewal's ideas, picked for this day (null when it has none).
   inspiration: string | null
