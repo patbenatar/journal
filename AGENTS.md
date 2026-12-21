@@ -77,8 +77,10 @@ keep the `js` service running or `npm run build`).
   `OpenaiClient` (Responses API + Structured Outputs). Controllers stay thin;
   the future MCP tools and iOS API must call the same services.
 - **Pages are snapshots.** Templates are copied onto a page when it's created;
-  never make a template change rewrite existing pages. (One exception: an
-  everyday question's message also reaches today's page, `Prompts::ShareMessage`.)
+  never make a template change rewrite existing pages. (Exceptions: an
+  everyday question's message also reaches today's page, `Prompts::ShareMessage`;
+  and a question added in Settings after today's page was laid out joins it
+  at once and follows Settings until answered, `Prompts::JoinToday`.)
 - **JSON shapes are defined once** in `app/presenters/entry_presenter.rb`, mirrored
   as TypeScript types in `app/frontend/lib/api.ts`. Change both together.
 - **Autosave is the save model.** There are no save buttons. Every editable field

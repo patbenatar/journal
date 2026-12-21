@@ -93,8 +93,9 @@ class JournalTest < ApplicationSystemTestCase
     sign_in_as(user)
     go_to "Settings"
 
+    rows = all("[data-testid=fixed-templates] [data-testid=template-row]").count
     find("[data-testid=add-fixed]").click
-    within all("[data-testid=fixed-templates] [data-testid=template-row]").last do
+    within all("[data-testid=fixed-templates] [data-testid=template-row]", count: rows + 1).last do
       find("textarea").fill_in(with: "What did I learn today?")
     end
     find("[data-testid=personal-context]").fill_in(with: "Starting a new job")
@@ -103,6 +104,30 @@ class JournalTest < ApplicationSystemTestCase
     assert_equal "Starting a new job", user.reload.personal_context
     page_for_yesterday = Entries::Open.call(user: user, date: user.today - 1)
     assert_includes page_for_yesterday.entry_prompts.map(&:body), "What did I learn today?"
+  end
+
+  test "a question added in settings joins today's page to answer straight away" do
+    user = create_user
+    sign_in_as(user)
+    assert_selector "[data-testid=prompt-card]", count: 3
+    go_to "Settings"
+
+    rows = all("[data-testid=fixed-templates] [data-testid=template-row]").count
+    find("[data-testid=add-fixed]").click
+    within all("[data-testid=fixed-templates] [data-testid=template-row]", count: rows + 1).last do
+      find("textarea").fill_in(with: "What did I learn today?")
+    end
+    assert_saved
+
+    visit "/"
+    assert_selector "[data-testid=prompt-card]", count: 4
+    assert_equal "What did I learn today?", all("[data-testid=prompt-card]").last.text[/What did I learn today\?/]
+    find("[data-testid=prompt-card]", text: "What did I learn today?").click
+    within("[data-testid=prompt-card][data-state=open]", text: "What did I learn today?") do
+      find("textarea").fill_in(with: "That rest counts too.")
+    end
+    assert_saved
+    assert_equal "That rest counts too.", user.entries.find_by(date: user.today).entry_prompts.find_by(body: "What did I learn today?").response
   end
 
   test "one question is open at a time; opening another keeps the order and puts the cursor in it" do
