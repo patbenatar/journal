@@ -26,6 +26,32 @@ final class SettingsTests: JournalUITestCase {
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
     }
 
+    /// A question added in Settings joins today's page, to answer straight away.
+    func testANewQuestionJoinsTodaysPage() {
+        let app = waitForToday(launch())
+        openMenu(app, "Settings")
+        XCTAssertTrue(el(app, "template-11").waitForExistence(timeout: 10))
+        app.buttons["add-fixed"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        dismissKeyboardTip(app)
+        app.typeText("What did I learn today?")
+        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
+        app.buttons["settings-done"].tap()
+
+        // The fixtures give the new template id 501 and its copy on the page 502.
+        let card = app.buttons["stacked-prompt-502"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "it's on today's page")
+        XCTAssertTrue(card.label.contains("What did I learn today?"))
+        card.tap()
+        let response = el(app, "response-502")
+        XCTAssertTrue(response.waitForExistence(timeout: 5))
+        response.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        response.typeText("That rest counts too.")
+        XCTAssertTrue(waitForValue(response, "That rest counts too."))
+        snap("settings-question-joins-today")
+    }
+
     func testChoosingChatGPTShowsSetup() {
         let app = openSettings()
         reveal(app.buttons["source-chatgpt"], in: app)
@@ -59,14 +85,14 @@ final class SettingsTests: JournalUITestCase {
         add.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new renewal takes the cursor")
         dismissKeyboardTip(app)
-        let name = el(app, "renewal-name-501")
+        let name = el(app, "renewal-name--1")
         name.typeText("Drink a glass of water")
         XCTAssertTrue(waitForValue(name, "Drink a glass of water"))
         // Return puts the keyboard away so the rest of the row can be reached.
         name.typeText("\n")
         XCTAssertTrue(waitForGone(app.keyboards.firstMatch))
 
-        let often = el(app, "renewal-often-501")
+        let often = el(app, "renewal-often--1")
         reveal(often, in: app)
         often.buttons["Now and then"].tap()
         XCTAssertTrue(app.staticTexts["Once every 3 days"].waitForExistence(timeout: 5))

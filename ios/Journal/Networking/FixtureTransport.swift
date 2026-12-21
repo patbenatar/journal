@@ -173,12 +173,15 @@ actor FixtureStore {
             nextId += 1
             let t = (body["prompt_template"] as? [String: Any] ?? [:]).merging(["id": nextId, "active": true, "position": 99]) { $1 }
             templates.append(t)
+            joinToday(nextId)
             return json(t, status: 201)
         case ("PATCH", "prompt_templates/:id"):
             guard let i = templates.firstIndex(where: { ($0["id"] as! Int) == Int(parts[2])! }) else { return json(["error": "not_found"], status: 404) }
             for (k, v) in body["prompt_template"] as? [String: Any] ?? [:] { templates[i][k] = v }
+            joinToday(templates[i]["id"] as! Int)
             return json(templates[i])
         case ("DELETE", "prompt_templates/:id"):
+            joinToday(Int(parts[2])!, removing: true)
             templates.removeAll { ($0["id"] as! Int) == Int(parts[2])! }
             return (204, Data())
         case ("POST", "prompt_templates/reorder"):
@@ -250,6 +253,29 @@ actor FixtureStore {
     ]
 
     /// Past pages: every day before today except every third day.
+    /// Like the server (Prompts::JoinToday): an everyday question added in
+    /// Settings joins today's page once it has words, and until it's answered
+    /// follows Settings. (Templates the fixtures start with are older than the page.)
+    private func joinToday(_ templateId: Int, removing: Bool = false) {
+        guard templateId > 100, let template = templates.first(where: { ($0["id"] as! Int) == templateId }),
+              template["kind"] as? String == "fixed" else { return }
+        var list = today["prompts"] as! [[String: Any]]
+        let index = list.firstIndex { $0["template_id"] as? Int == templateId }
+        if let index, !((list[index]["response"] as? String) ?? "").isEmpty { return }
+        let body = (template["body"] as? String) ?? ""
+        if removing || body.isEmpty || template["active"] as? Bool == false {
+            if let index { list.remove(at: index) }
+        } else if let index {
+            list[index]["body"] = body
+            list[index]["message"] = template["message"] ?? NSNull()
+        } else {
+            nextId += 1
+            list.append(["id": nextId, "kind": "fixed", "status": "ready", "source": "template", "body": body, "message": template["message"] ?? NSNull(),
+                         "response": "", "position": 98, "done": false, "completed_at": NSNull(), "template_id": templateId])
+        }
+        today["prompts"] = list
+    }
+
     static func history(before today: DayDate) -> [[String: Any]] {
         (1...24).compactMap { offset -> [String: Any]? in
             let day = today.adding(days: -offset)

@@ -23,6 +23,7 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Works offline (iOS): pages, Settings and Past days are kept on the device; every change waits in an outbox kept there and is sent when the server can be reached, across launches; things made offline get local ids; a new day is laid out from the Settings kept on the device and matched to the server's page later without losing writing. "Offline" shows in the corner.
   - API: `Idempotency-Key` on POSTs (a retried create isn't repeated); pages carry `template_id` / `renewal_id`.
   - Web: not offline (it needs the server).
+- [x][x] A question added in Settings joins today's page at once (server-side, `Prompts::JoinToday`; the page reloads once Settings has synced)
 - [x][x] Add your own question; edit its text
 - [x][x] Remove a question (confirm when answered)
 - [x][x] Ask for a different fresh question; try again after a failure
