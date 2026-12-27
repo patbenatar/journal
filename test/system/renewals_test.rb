@@ -7,16 +7,21 @@ class RenewalsTest < ApplicationSystemTestCase
     go_to "Settings"
 
     find("[data-testid=add-renewal]").click
+    assert_selector "[data-testid=setting-kind]", text: "Renewal"
     fill_in "Renewal", with: "Walk outside"
+    back_to_settings
     find("[data-testid=add-renewal]").click
+    fill_in "Renewal", with: "Call someone I love"
+    click_on "Now and then"
+    assert_selector "[data-testid=every-n-days]", text: "3"
+    click_on "More days"
+    assert_selector "[data-testid=every-n-days]", text: "4"
+    assert_selector "[data-testid=renewal-next]", text: /Next on|Due today/
+    back_to_settings
     assert_selector "[data-testid=renewal-setting]", count: 2
     within all("[data-testid=renewal-setting]").last do
-      fill_in "Renewal", with: "Call someone I love"
-      click_on "Now and then"
-      assert_selector "[data-testid=every-n-days]", text: "3"
-      click_on "More days"
-      assert_selector "[data-testid=every-n-days]", text: "4"
-      assert_selector "[data-testid=renewal-next]", text: /Next on|Due today/
+      assert_text "Call someone I love"
+      assert_selector "[data-testid=setting-state]", text: /\AEvery 4 days, (next on|due today)/
     end
     assert_saved
 
@@ -147,7 +152,8 @@ class RenewalsTest < ApplicationSystemTestCase
     sign_in_as(user)
     go_to "Settings"
 
-    within "[data-testid=renewal-setting]" do
+    open_setting "Active grieving"
+    within "[data-testid=setting-ideas]" do
       find("[data-testid=add-idea]").click
       fill_in "Idea", with: "Look through old photos"
       # Enter starts the next idea.
@@ -159,10 +165,11 @@ class RenewalsTest < ApplicationSystemTestCase
       assert_equal [ "Look through old photos", "Write them a letter", "Play our song", "Sit by the water" ], all("textarea[aria-label=Idea]").map(&:value)
       all("[aria-label='Remove idea']")[1].click
       assert_selector "[data-testid=idea]", count: 3
-      assert_button "3 ideas"
     end
     assert_saved
     assert_equal [ "Look through old photos", "Play our song", "Sit by the water" ], grieve.reload.inspirations
+    back_to_settings
+    within("[data-testid=renewal-setting]") { assert_selector "[data-testid=setting-state]", text: "Every day, with 3 ideas" }
 
     visit "/"
     idea = find("[data-testid=renewal-idea]").text
@@ -175,10 +182,8 @@ class RenewalsTest < ApplicationSystemTestCase
     sign_in_as(user)
     go_to "Settings"
 
-    within "[data-testid=renewal-setting]" do
-      find("[data-testid=add-message]").click
-      fill_in "Message", with: "# For heavy mornings\n- I am allowed to rest.\n- This will pass.\n\n**Breathe** in for four."
-    end
+    open_setting "Read my mantras"
+    fill_in "Message", with: "# For heavy mornings\n- I am allowed to rest.\n- This will pass.\n\n**Breathe** in for four."
     assert_saved
     assert_includes mantras.reload.message, "I am allowed to rest."
 

@@ -131,6 +131,13 @@ keep the `js` service running or `npm run build`).
   row like the name): its row's circle still finishes it, anywhere else opens
   the message in a sheet (`lib/markdown.tsx` renders it as React elements,
   never HTML) whose title has the same circle.
+- **Settings is a quiet list.** Each question or renewal is one row: its
+  words and at most one line of state as a short sentence
+  (`lib/settingsStore.ts` `templateState` / `renewalState`), opening its own
+  page (`screens/SettingsDetail.tsx`, `/settings/questions/:id`,
+  `/settings/renewals/:id`) that holds every control. Don't add controls to
+  the rows; add them to the page. The list and pages share one copy of the
+  data (`settingsStore`), so a row's state line is current on the way back.
 - **Pausing.** A Settings question or renewal can be paused for 1–60 days
   (`paused_until`, the first day it's back; `Pausable`). It only changes what
   today's page shows (`Entry#shown_prompts` / `#shown_renewals`, used by
@@ -227,7 +234,7 @@ app/
 ├── frontend/            # React + TypeScript (esbuild → app/assets/builds/journal.js)
 │   ├── lib/             # api client, router, dates, autosave + save status
 │   ├── components/      # NavMenu, ScreenHeader, SaveIndicator, AutoTextarea, ActionSheet, icons
-│   └── screens/         # DayScreen, HistoryScreen, SettingsScreen
+│   └── screens/         # DayScreen, HistoryScreen, SettingsScreen, SettingsDetail
 ├── jobs/                # GenerateEntryPromptsJob, PrepareDailyEntriesJob
 ├── models/              # User, PromptTemplate, Entry, EntryPrompt
 ├── presenters/          # EntryPresenter (JSON shapes)

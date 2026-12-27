@@ -19,25 +19,32 @@ class PauseTest < ApplicationSystemTestCase
     assert_selector "[data-testid=prompt-card]", text: template.body
 
     go_to "Settings"
-    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
+    open_setting template.body
+    within "[data-testid=setting-pause]" do
       click_on "Pause for a few days"
       assert_selector "[data-testid=pause-days]", text: "3"
       assert_selector "[data-testid=paused-until]", text: "Back on #{(user.today + 3).strftime('%A')}"
     end
     # One tap pauses it, with nothing more to confirm.
     assert_eventually { template.reload.paused_until == user.today + 3 }
-    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
+    within "[data-testid=setting-pause]" do
       click_on "More days"
       assert_selector "[data-testid=pause-days]", text: "4"
       assert_selector "[data-testid=paused-until]", text: "Back on #{(user.today + 4).strftime('%A')}"
     end
     assert_eventually { template.reload.paused_until == user.today + 4 }
 
+    # The list says so on the way back, and the row rests.
+    back_to_settings
+    paused_line = "Paused until #{(user.today + 4).strftime('%A, %B %-d')}"
+    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
+      assert_selector "[data-testid=setting-state]", text: paused_line
+    end
+    assert_selector "[data-testid=template-row][data-paused]", count: 1
+
     # It's kept: Settings opened again from scratch still show it paused.
     visit "/settings"
-    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
-      assert_selector "[data-testid=pause-days]", text: "4"
-    end
+    within(first("[data-testid=fixed-templates] [data-testid=template-row]")) { assert_selector "[data-testid=setting-state]", text: paused_line }
 
     visit "/"
     assert_selector "[data-testid=prompt-card]", count: 2
@@ -45,18 +52,21 @@ class PauseTest < ApplicationSystemTestCase
     assert_selector "[data-testid=horizon][data-total='2']"
 
     go_to "Settings"
-    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
+    open_setting template.body
+    within "[data-testid=setting-pause]" do
       assert_selector "[data-testid=pause-days]", text: "4"
       click_on "Fewer days"
       assert_selector "[data-testid=pause-days]", text: "3"
     end
     assert_eventually { template.reload.paused_until == user.today + 3 }
 
-    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
+    within "[data-testid=setting-pause]" do
       click_on "Resume now"
       assert_button "Pause for a few days"
     end
     assert_eventually { template.reload.paused_until.nil? }
+    back_to_settings
+    assert_no_selector "[data-testid=template-row][data-paused]"
 
     visit "/"
     assert_selector "[data-testid=prompt-card]", count: 3
@@ -82,7 +92,9 @@ class PauseTest < ApplicationSystemTestCase
     assert_selector "[data-testid=prompt-card]", count: 2
     assert_no_selector "[data-testid=prompt-card]", text: template.body
     go_to "Settings"
-    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
+    within(first("[data-testid=fixed-templates] [data-testid=template-row]")) { assert_selector "[data-testid=setting-state]", text: "Paused until" }
+    open_setting template.body
+    within "[data-testid=setting-pause]" do
       assert_selector "[data-testid=pause-days]", text: "7"
       click_on "Resume now"
     end
@@ -150,7 +162,8 @@ class PauseTest < ApplicationSystemTestCase
     assert_button "Mark done: Walk outside"
 
     go_to "Settings"
-    within find("[data-testid=renewal-setting]") do
+    open_setting "Walk outside"
+    within "[data-testid=setting-pause]" do
       click_on "Pause for a few days"
       assert_selector "[data-testid=paused-until]"
     end
@@ -161,7 +174,9 @@ class PauseTest < ApplicationSystemTestCase
     assert_no_button "Mark done: Walk outside"
 
     go_to "Settings"
-    within find("[data-testid=renewal-setting]") { click_on "Resume now" }
+    within("[data-testid=renewal-setting]") { assert_selector "[data-testid=setting-state]", text: "Paused until" }
+    open_setting "Walk outside"
+    within("[data-testid=setting-pause]") { click_on "Resume now" }
     assert_eventually { user.renewals.first.paused_until.nil? }
     visit "/"
     assert_button "Mark done: Walk outside"

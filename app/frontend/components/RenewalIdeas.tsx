@@ -26,9 +26,16 @@ export function splitIdeas(text: string): string[] {
     .filter(Boolean)
 }
 
-export function RenewalIdeas({ renewalId, initial, onCount }: { renewalId: number; initial: string[]; onCount?: (n: number) => void }) {
+export function RenewalIdeas({ renewalId, initial, onChange, alwaysOpen = false }: {
+  renewalId: number
+  initial: string[]
+  onChange?: (ideas: string[]) => void
+  // On the renewal's own page there's room: the list shows, with no toggle.
+  alwaysOpen?: boolean
+}) {
   const [ideas, setIdeas] = useState<Idea[]>(() => toIdeas(initial))
-  const [open, setOpen] = useState(false)
+  const [toggled, setOpen] = useState(false)
+  const open = alwaysOpen || toggled
   const [focus, setFocus] = useState<{ key: number; at?: number } | null>(null)
   const fields = useRef(new Map<number, HTMLTextAreaElement>())
 
@@ -37,7 +44,8 @@ export function RenewalIdeas({ renewalId, initial, onCount }: { renewalId: numbe
     api.patch(`/api/renewals/${renewalId}`, { renewal: { inspirations: JSON.parse(v) } }, { keepalive }),
   )
   const count = texts.filter((t) => t.trim()).length
-  useEffect(() => onCount?.(count), [count])
+  const joined = JSON.stringify(texts)
+  useEffect(() => onChange?.(texts), [joined])
 
   useEffect(() => {
     if (!focus) return
@@ -105,7 +113,7 @@ export function RenewalIdeas({ renewalId, initial, onCount }: { renewalId: numbe
     }
   }
 
-  if (ideas.length === 0) {
+  if (ideas.length === 0 && !alwaysOpen) {
     return (
       <button type="button" onClick={add} data-testid="add-idea" className="btn-quiet mt-1 -ml-3 text-[13px]">
         <Plus className="size-3.5" /> Add ideas
@@ -115,7 +123,7 @@ export function RenewalIdeas({ renewalId, initial, onCount }: { renewalId: numbe
 
   return (
     <div className="mt-1" data-testid="renewal-ideas">
-      <button
+      {!alwaysOpen && <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -124,10 +132,10 @@ export function RenewalIdeas({ renewalId, initial, onCount }: { renewalId: numbe
       >
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         {count === 1 ? "1 idea" : `${count} ideas`}
-      </button>
+      </button>}
       {open && (
         <div className="pb-1">
-          <p className="mb-1.5 text-[13px] text-soft">One comes with it each time, picked at random. Paste a list to add many at once.</p>
+          {!alwaysOpen && <p className="mb-1.5 text-[13px] text-soft">One comes with it each time, picked at random. Paste a list to add many at once.</p>}
           <ul className="space-y-0.5">
             {ideas.map((idea) => (
               <li key={idea.key} className="flex items-start gap-1" data-testid="idea">

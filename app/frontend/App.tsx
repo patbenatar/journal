@@ -7,6 +7,7 @@ import { NavMenu } from "./components/NavMenu"
 import { DayScreen } from "./screens/DayScreen"
 import { HistoryScreen } from "./screens/HistoryScreen"
 import { SettingsScreen } from "./screens/SettingsScreen"
+import { QuestionDetail, RenewalDetail } from "./screens/SettingsDetail"
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null)
@@ -56,6 +57,12 @@ export function App() {
       break
     case "settings":
       screen = <SettingsScreen me={me} onMeChange={setMe} />
+      break
+    case "settingsQuestion":
+      screen = <QuestionDetail key={route.id} id={route.id} />
+      break
+    case "settingsRenewal":
+      screen = <RenewalDetail key={route.id} id={route.id} />
       break
     default:
       navigate("/", { replace: true })

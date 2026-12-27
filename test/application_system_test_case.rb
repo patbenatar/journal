@@ -53,6 +53,17 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     assert_selector "#{selector}:not([data-state=stacked])"
   end
 
+  # Settings: opens a question's or renewal's own page from its row.
+  def open_setting(text)
+    find("[data-testid=template-row], [data-testid=renewal-setting]", text: text, match: :first).click
+    assert_selector "[data-testid=settings-back]"
+  end
+
+  def back_to_settings
+    find("[data-testid=settings-back]").click
+    assert_selector "[data-testid=fixed-templates]"
+  end
+
   # Past days and Settings live behind the round menu button in the corner.
   def go_to(label)
     find("[data-testid=nav-pebble]").click

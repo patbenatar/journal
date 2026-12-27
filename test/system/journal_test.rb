@@ -93,11 +93,15 @@ class JournalTest < ApplicationSystemTestCase
     sign_in_as(user)
     go_to "Settings"
 
+    # A new question opens on its own page, ready for its words.
     rows = all("[data-testid=fixed-templates] [data-testid=template-row]").count
     find("[data-testid=add-fixed]").click
-    within all("[data-testid=fixed-templates] [data-testid=template-row]", count: rows + 1).last do
-      find("textarea").fill_in(with: "What did I learn today?")
-    end
+    assert_selector "[data-testid=setting-kind]", text: "Question for every day"
+    assert_equal "Daily question", page.evaluate_script("document.activeElement.getAttribute('aria-label')")
+    fill_in "Daily question", with: "What did I learn today?"
+    back_to_settings
+    assert_selector "[data-testid=fixed-templates] [data-testid=template-row]", count: rows + 1
+    assert_selector "[data-testid=fixed-templates] [data-testid=template-row]", text: "What did I learn today?"
     find("[data-testid=personal-context]").fill_in(with: "Starting a new job")
     assert_saved
 
@@ -112,11 +116,8 @@ class JournalTest < ApplicationSystemTestCase
     assert_selector "[data-testid=prompt-card]", count: 3
     go_to "Settings"
 
-    rows = all("[data-testid=fixed-templates] [data-testid=template-row]").count
     find("[data-testid=add-fixed]").click
-    within all("[data-testid=fixed-templates] [data-testid=template-row]", count: rows + 1).last do
-      find("textarea").fill_in(with: "What did I learn today?")
-    end
+    fill_in "Daily question", with: "What did I learn today?"
     assert_saved
 
     visit "/"
@@ -301,14 +302,16 @@ class JournalTest < ApplicationSystemTestCase
     sign_in_as(user)
     go_to "Settings"
 
-    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
-      find("[data-testid=add-message]").click
-      fill_in "Message", with: "# Where to look\n- Your shoulders\n- Your jaw\n\n> Just notice."
-    end
+    open_setting first.body
+    fill_in "Message", with: "# Where to look\n- Your shoulders\n- Your jaw\n\n> Just notice."
     assert_saved
     assert_includes first.reload.message, "Your shoulders"
+    back_to_settings
+    within(first("[data-testid=fixed-templates] [data-testid=template-row]")) { assert_selector "[data-testid=setting-state]", text: "With a message" }
     # Fresh questions' messages come from ChatGPT, not Settings.
-    assert_no_selector "[data-testid=random-templates] [data-testid=add-message]"
+    open_setting user.prompt_templates.random.first.body
+    assert_selector "[data-testid=setting-kind]", text: "Fresh question"
+    assert_no_field "Message"
 
     visit "/"
     open_card "[data-testid=prompt-card]"

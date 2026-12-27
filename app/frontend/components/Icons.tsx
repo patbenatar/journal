@@ -65,3 +65,9 @@ export const Minus = ({ className = "size-4" }: P) => (
 export const PauseIcon = ({ className = "size-5" }: P) => (
   <svg {...base} className={className}><path d="M9 6v12M15 6v12" /></svg>
 )
+export const RepeatIcon = ({ className = "size-4" }: P) => (
+  <svg {...base} className={className}><path d="M17 3l3 3-3 3" /><path d="M4 11V9a3 3 0 0 1 3-3h13" /><path d="M7 21l-3-3 3-3" /><path d="M20 13v2a3 3 0 0 1-3 3H4" /></svg>
+)
+export const MessageIcon = ({ className = "size-4" }: P) => (
+  <svg {...base} className={className}><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
+)

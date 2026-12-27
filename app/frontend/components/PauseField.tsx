@@ -11,16 +11,20 @@ export const FIRST_PAUSE = 3
 // change saved as it's made. Until `pausedUntil` (the first day it's back)
 // today's page leaves it out, unless it's already answered or done; it's
 // still there for ChatGPT. Resuming brings it back to today's page at once.
-export function PauseField({ saveKey, initial, save }: {
+export function PauseField({ saveKey, initial, save, onChange: changed }: {
   saveKey: string
   initial: string | null
   save: (pausedUntil: string | null, opts: { keepalive: boolean }) => Promise<unknown>
+  onChange?: (pausedUntil: string | null) => void
 }) {
   // ("" while it isn't paused, for the autosave.)
   const [value, setValue] = useState(initial ?? "")
   useAutosave(saveKey, value, (v, opts) => save(v || null, opts))
   const pausedUntil = value || null
-  const onChange = (v: string | null) => setValue(v ?? "")
+  const onChange = (v: string | null) => {
+    setValue(v ?? "")
+    changed?.(v)
+  }
   const today = todayIso()
   const left = pausedUntil ? Math.round((parseIso(pausedUntil).getTime() - parseIso(today).getTime()) / 86_400_000) : 0
 

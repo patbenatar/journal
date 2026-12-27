@@ -38,6 +38,12 @@ export const saveStatus = {
   hasUnsaved() {
     return fields.size > 0
   },
+  // Whether the field saved under `key`, or any under `key-…`, still has
+  // a change on its way.
+  pending(key: string) {
+    for (const k of fields.keys()) if (k === key || k.startsWith(`${key}-`)) return true
+    return false
+  },
 }
 
 export function useSaveStatus(): Overall {

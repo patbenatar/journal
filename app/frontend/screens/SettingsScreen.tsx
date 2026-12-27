@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react"
-import { api, type Connection, type Me, type PromptTemplate } from "../lib/api"
+import { api, type Connection, type Me, type PromptTemplate, type Renewal } from "../lib/api"
+import { navigate } from "../lib/router"
 import { useAutosave } from "../lib/useAutosave"
+import { loadSettings, pausedUntil, renewalState, setRenewals, setTemplates, templateState, useSettings } from "../lib/settingsStore"
 import { AutoTextarea } from "../components/AutoTextarea"
-import { ChevronDown, ChevronUp, Plus, Sparkle, Trash } from "../components/Icons"
+import { Plus, Sparkle } from "../components/Icons"
 import { ScreenHeader } from "../components/ScreenHeader"
-import { MessageField } from "../components/MessageField"
-import { PauseField } from "../components/PauseField"
-import { RenewalsSettings } from "./RenewalsSettings"
+import { SettingList, SettingRow } from "../components/SettingRow"
+import { removeRenewal, removeTemplate } from "./SettingsDetail"
 
 const SCHEDULED_TASK =
   "Every morning, use my Journal app: call get_todays_questions, then write one fresh journaling question for each open slot, following that slot's instructions and drawing on what you know about me and what I've been working through lately. Don't repeat recent questions. Save them with submit_todays_questions, then reply with one word: Done."
@@ -15,41 +16,78 @@ const CHATGPT_ASK =
   "For my journaling app: summarize what you know about what I've been dealing with lately — themes from therapy, stresses, goals, relationships, and what I'm working on. Write it as notes in the second person, under 300 words."
 
 export function SettingsScreen({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) {
-  const [templates, setTemplates] = useState<PromptTemplate[] | null>(null)
-  const [focusId, setFocusId] = useState<number | null>(null)
+  const { templates, renewals } = useSettings()
+  const [reordering, setReordering] = useState<string | null>(null)
 
   useEffect(() => {
-    api.get<{ prompt_templates: PromptTemplate[] }>("/api/prompt_templates").then((r) => setTemplates(r.prompt_templates))
+    loadSettings().catch(() => {})
   }, [])
 
-  const add = async (kind: PromptTemplate["kind"]) => {
+  // A new one opens on its own page, ready for its words.
+  const addTemplate = async (kind: PromptTemplate["kind"]) => {
     const t = await api.post<PromptTemplate>("/api/prompt_templates", { prompt_template: { kind, body: "" } })
-    setTemplates((ts) => [...(ts ?? []), t])
-    setFocusId(t.id)
+    setTemplates((ts) => [...ts, t])
+    navigate(`/settings/questions/${t.id}`, { state: { from: "settings" } })
+  }
+  const addRenewal = async () => {
+    const r = await api.post<Renewal>("/api/renewals", { renewal: { name: "" } })
+    setRenewals((rs) => [...rs, r])
+    navigate(`/settings/renewals/${r.id}`, { state: { from: "settings" } })
   }
 
-  const remove = async (t: PromptTemplate) => {
-    if (t.body.trim() && !window.confirm("Remove this prompt from your daily pages?")) return
-    setTemplates((ts) => ts!.filter((x) => x.id !== t.id))
-    await api.del(`/api/prompt_templates/${t.id}`)
-  }
-
-  const move = async (t: PromptTemplate, delta: -1 | 1) => {
-    const ofKind = templates!.filter((x) => x.kind === t.kind)
+  const moveTemplate = async (t: PromptTemplate, delta: -1 | 1) => {
+    const ofKind = (templates ?? []).filter((x) => x.kind === t.kind)
     const i = ofKind.findIndex((x) => x.id === t.id)
     const j = i + delta
     if (j < 0 || j >= ofKind.length) return
     ;[ofKind[i], ofKind[j]] = [ofKind[j], ofKind[i]]
-    const others = templates!.filter((x) => x.kind !== t.kind)
-    setTemplates([...others, ...ofKind])
+    setTemplates((ts) => [...ts.filter((x) => x.kind !== t.kind), ...ofKind])
     await api.post("/api/prompt_templates/reorder", { ids: ofKind.map((x) => x.id) })
   }
+  const moveRenewal = async (r: Renewal, delta: -1 | 1) => {
+    const list = [...(renewals ?? [])]
+    const i = list.findIndex((x) => x.id === r.id)
+    const j = i + delta
+    if (j < 0 || j >= list.length) return
+    ;[list[i], list[j]] = [list[j], list[i]]
+    setRenewals(() => list)
+    await api.post("/api/renewals/reorder", { ids: list.map((x) => x.id) })
+  }
 
-  const setBody = (id: number, body: string) =>
-    setTemplates((ts) => ts!.map((x) => (x.id === id ? { ...x, body } : x)))
+  const ofKind = (kind: PromptTemplate["kind"]) => (templates ?? []).filter((t) => t.kind === kind)
+  const reorderButton = (key: string, count: number) =>
+    count > 1 || reordering === key ? (
+      <button
+        type="button"
+        onClick={() => setReordering(reordering === key ? null : key)}
+        data-testid={`reorder-${key}`}
+        className="-mr-2 rounded-full px-3 py-1.5 text-[14px] text-sage active:bg-sage-wash"
+      >
+        {reordering === key ? "Done" : "Reorder"}
+      </button>
+    ) : null
 
-  const section = (kind: PromptTemplate["kind"]) =>
-    (templates ?? []).filter((t) => t.kind === kind)
+  const templateSection = (kind: PromptTemplate["kind"], placeholder: string, testId: string) => (
+    <SettingList testId={testId}>
+      {ofKind(kind).map((t, i, list) => (
+        <SettingRow
+          key={t.id}
+          href={`/settings/questions/${t.id}`}
+          text={t.body}
+          placeholder={placeholder}
+          state={templateState(t)}
+          paused={!!pausedUntil(t.paused_until)}
+          fresh={kind === "random"}
+          reordering={reordering === kind}
+          first={i === 0}
+          last={i === list.length - 1}
+          onMove={(d) => moveTemplate(t, d)}
+          onRemove={() => removeTemplate(t)}
+          testId="template-row"
+        />
+      ))}
+    </SettingList>
+  )
 
   return (
     <div className="relative">
@@ -60,33 +98,19 @@ export function SettingsScreen({ me, onMeChange }: { me: Me; onMeChange: (me: Me
         first
         title="Questions for every day"
         hint="These appear on every page, just as you write them."
+        action={reorderButton("fixed", ofKind("fixed").length)}
       >
-        <TemplateList
-          items={section("fixed")}
-          placeholder="For example: What am I grateful for today?"
-          focusId={focusId}
-          onBody={setBody}
-          onMove={move}
-          onRemove={remove}
-          testId="fixed-templates"
-        />
-        <AddRow label="Add a question" onClick={() => add("fixed")} testId="add-fixed" />
+        {templateSection("fixed", "A question with no words yet", "fixed-templates")}
+        <AddRow label="Add a question" onClick={() => addTemplate("fixed")} testId="add-fixed" />
       </Section>
 
       <Section
         title={<span className="inline-flex items-center gap-2">Fresh questions <Sparkle className="size-3 text-dusk" /></span>}
-        hint="Each morning, a new question is written for each of these. Describe what you'd like it to explore."
+        hint="Each morning, a new question is written for each of these."
+        action={reorderButton("random", ofKind("random").length)}
       >
-        <TemplateList
-          items={section("random")}
-          placeholder="For example: noticing how I'm handling stress at work"
-          focusId={focusId}
-          onBody={setBody}
-          onMove={move}
-          onRemove={remove}
-          testId="random-templates"
-        />
-        <AddRow label="Add a fresh question" onClick={() => add("random")} testId="add-random" />
+        {templateSection("random", "No instructions yet", "random-templates")}
+        <AddRow label="Add a fresh question" onClick={() => addTemplate("random")} testId="add-random" />
         {!me.ai_configured && (
           <p className="mt-2 px-1 text-[13px] text-soft">Fresh questions are coming from a built-in list until AI is set up on the server.</p>
         )}
@@ -96,7 +120,31 @@ export function SettingsScreen({ me, onMeChange }: { me: Me; onMeChange: (me: Me
         Changes start with your next new page. To add something to today, use “Add your own question” on today's page.
       </p>
 
-      <RenewalsSettings Section={Section} />
+      <Section
+        title="Renewals"
+        hint="Small things you do for yourself, ticked off at the top of each page."
+        action={reorderButton("renewals", (renewals ?? []).length)}
+      >
+        <SettingList testId="renewal-settings">
+          {(renewals ?? []).map((r, i, list) => (
+            <SettingRow
+              key={r.id}
+              href={`/settings/renewals/${r.id}`}
+              text={r.name}
+              placeholder="A renewal with no name yet"
+              state={renewalState(r)}
+              paused={!!pausedUntil(r.paused_until)}
+              reordering={reordering === "renewals"}
+              first={i === 0}
+              last={i === list.length - 1}
+              onMove={(d) => moveRenewal(r, d)}
+              onRemove={() => removeRenewal(r)}
+              testId="renewal-setting"
+            />
+          ))}
+        </SettingList>
+        <AddRow label="Add a renewal" onClick={addRenewal} testId="add-renewal" />
+      </Section>
 
       <QuestionWriter me={me} onMeChange={onMeChange} />
 
@@ -292,95 +340,17 @@ function AboutYou({ me, onMeChange }: { me: Me; onMeChange: (me: Me) => void }) 
   )
 }
 
-function Section({ title, hint, first, children }: { title: React.ReactNode; hint?: string; first?: boolean; children: React.ReactNode }) {
+function Section({ title, hint, first, action, children }: { title: React.ReactNode; hint?: string; first?: boolean; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className={first ? "" : "mt-14"}>
-      <h2 className="px-1 font-serif text-[21px] font-normal text-ink">{title}</h2>
+      <div className="flex items-baseline justify-between gap-3 px-1">
+        <h2 className="font-serif text-[21px] font-normal text-ink">{title}</h2>
+        {action}
+      </div>
       {hint && <p className="mt-1.5 mb-4 px-1 text-[14px] leading-relaxed text-soft">{hint}</p>}
       {!hint && <div className="mb-4" />}
       {children}
     </section>
-  )
-}
-
-function TemplateList(props: {
-  items: PromptTemplate[]
-  placeholder: string
-  focusId: number | null
-  onBody: (id: number, body: string) => void
-  onMove: (t: PromptTemplate, d: -1 | 1) => void
-  onRemove: (t: PromptTemplate) => void
-  testId: string
-}) {
-  if (props.items.length === 0) return <div data-testid={props.testId} />
-  return (
-    <ul className="group-surface divide-y divide-line" data-testid={props.testId}>
-      {props.items.map((t, i) => (
-        <TemplateRow
-          key={t.id}
-          template={t}
-          first={i === 0}
-          last={i === props.items.length - 1}
-          {...props}
-        />
-      ))}
-    </ul>
-  )
-}
-
-function TemplateRow({ template, first, last, placeholder, focusId, onBody, onMove, onRemove }: {
-  template: PromptTemplate
-  first: boolean
-  last: boolean
-  placeholder: string
-  focusId: number | null
-  onBody: (id: number, body: string) => void
-  onMove: (t: PromptTemplate, d: -1 | 1) => void
-  onRemove: (t: PromptTemplate) => void
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useAutosave(`template-${template.id}`, template.body, (v, { keepalive }) =>
-    api.patch(`/api/prompt_templates/${template.id}`, { prompt_template: { body: v } }, { keepalive }),
-  )
-  useEffect(() => {
-    if (focusId === template.id) ref.current?.focus()
-  }, [focusId, template.id])
-
-  return (
-    <li className="flex items-start gap-1 py-3 pr-2 pl-5" data-testid="template-row">
-      <div className="min-w-0 flex-1">
-        <AutoTextarea
-          ref={ref}
-          value={template.body}
-          onChange={(v) => onBody(template.id, v)}
-          minRows={1}
-          placeholder={placeholder}
-          aria-label={template.kind === "fixed" ? "Daily prompt" : "Fresh prompt instructions"}
-          className="writing w-full py-1 text-[17px] leading-snug"
-        />
-        {/* Everyday questions can carry more to read; ChatGPT writes fresh ones' own. */}
-        {template.kind === "fixed" && (
-          <MessageField
-            saveKey={`template-${template.id}-message`}
-            initial={template.message}
-            save={(v, { keepalive }) => api.patch(`/api/prompt_templates/${template.id}`, { prompt_template: { message: v } }, { keepalive })}
-            hint="Opens from the question on your day page."
-            placeholder="More to read with this question"
-            className="mt-0.5"
-          />
-        )}
-        <PauseField
-          saveKey={`template-${template.id}-pause`}
-          initial={template.paused_until}
-          save={(v, { keepalive }) => api.patch(`/api/prompt_templates/${template.id}`, { prompt_template: { paused_until: v } }, { keepalive })}
-        />
-      </div>
-      <div className="flex shrink-0 items-center text-soft/70">
-        <button type="button" aria-label="Move up" disabled={first} onClick={() => onMove(template, -1)} className="rounded-full p-1.5 disabled:opacity-25 active:bg-sage-wash"><ChevronUp /></button>
-        <button type="button" aria-label="Move down" disabled={last} onClick={() => onMove(template, 1)} className="rounded-full p-1.5 disabled:opacity-25 active:bg-sage-wash"><ChevronDown /></button>
-        <button type="button" aria-label="Remove" onClick={() => onRemove(template)} className="rounded-full p-1.5 active:bg-sage-wash"><Trash /></button>
-      </div>
-    </li>
   )
 }
 
