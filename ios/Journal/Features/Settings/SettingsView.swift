@@ -172,7 +172,7 @@ struct SettingsView: View {
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier("template-message-\(template.id)")
                     }
-                    PauseControl(pausedUntil: template.pausedUntil, today: model.today, what: "question", id: "template-\(template.id)") {
+                    PauseControl(pausedUntil: template.pausedUntil, today: model.today, id: "template-\(template.id)") {
                         model.pauseTemplate(template.id, days: $0)
                     }
                 }
@@ -269,7 +269,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("renewal-message-\(renewal.id)")
-            PauseControl(pausedUntil: renewal.pausedUntil, today: model.today, what: "renewal", id: "renewal-\(renewal.id)") {
+            PauseControl(pausedUntil: renewal.pausedUntil, today: model.today, id: "renewal-\(renewal.id)") {
                 model.pauseRenewal(renewal.id, days: $0)
             }
         }

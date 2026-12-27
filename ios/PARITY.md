@@ -26,6 +26,8 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] A question added in Settings joins today's page at once (server-side, `Prompts::JoinToday`; the page reloads once Settings has synced)
 - [x][x] Pause a Settings question or renewal for 1–60 days: today's page leaves it out unless it's answered or done; change the days or resume from Settings (resuming brings it back to today's page at once). ChatGPT still sees and fills it.
   - iOS: a page laid out offline leaves paused ones out too.
+- [x][x] Pause a question from its card's menu on today's page (1 day to a month, one tap); the same pause as in Settings. An answered one stays on today's page.
+  - iOS: works offline; a pause still on its way keeps the question off the server's page.
 - [x][x] Add your own question; edit its text
 - [x][x] Remove a question (confirm when answered)
 - [x][x] Ask for a different fresh question; try again after a failure

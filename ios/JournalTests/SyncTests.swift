@@ -351,6 +351,84 @@ final class LockedCounter: @unchecked Sendable {
         #expect(m.renewals.map(\.renewalId) == [32, 33, 34])
     }
 
+    @Test func pausingFromItsCardReachesTheServer() async throws {
+        let server = TestServer()
+        let saves = TestSaves.make(server)
+        try await TestSaves.keepSettings(saves, from: server)
+        let m = TestSaves.day(saves)
+        await m.load()
+        let avoiding = try #require(m.prompts.first { $0.templateId == 12 })
+        await m.pause(avoiding, days: 7)
+        #expect(m.prompts.map(\.templateId) == [11, 13], "it leaves the page at once")
+        #expect(await eventually { saves.ops.isEmpty })
+
+        let week = DayDate(Date()).adding(days: 7).iso
+        let sent = server.bodies("PATCH", "/api/prompt_templates/12")
+        #expect(sent.count == 1)
+        #expect((sent.first?["prompt_template"] as? [String: Any])?["paused_until"] as? String == week)
+        let kept: [PromptTemplate] = try #require(saves.store.load(SettingsModel.templatesName))
+        #expect(kept.first { $0.id == 12 }?.pausedUntil == week, "Settings kept on the device know too")
+
+        // The server's page leaves it out from now on.
+        let again = TestSaves.day(saves)
+        await again.load()
+        #expect(again.prompts.map(\.templateId) == [11, 13])
+        let (_, templates) = await server.fixtures.respond(to: APIRequest(method: "GET", path: "/api/prompt_templates", body: nil))
+        let page = try APIClient.decoder.decode(PromptTemplatesPage.self, from: templates)
+        #expect(page.promptTemplates.first { $0.id == 12 }?.pausedUntil == week)
+    }
+
+    @Test func anAnsweredQuestionPausedFromItsCardStays() async throws {
+        let server = TestServer()
+        let saves = TestSaves.make(server)
+        let m = TestSaves.day(saves)
+        await m.load()
+        let feeling = try #require(m.prompts.first { $0.templateId == 11 })
+        #expect(m.isAnswered(.prompt(feeling.id)))
+        await m.pause(feeling, days: 3)
+        #expect(m.prompts.map(\.templateId) == [11, 12, 13])
+        #expect(await eventually { saves.ops.isEmpty })
+        #expect(server.bodies("PATCH", "/api/prompt_templates/11").count == 1)
+    }
+
+    @Test func aPauseOnItsWayKeepsItOffThePage() async throws {
+        let server = TestServer()
+        let saves = TestSaves.make(server)
+        try await TestSaves.keepSettings(saves, from: server)
+        let m = TestSaves.day(saves)
+        await m.load()
+        let avoiding = try #require(m.prompts.first { $0.templateId == 12 })
+
+        // Offline: it leaves the page, and a page laid out again stays without it.
+        server.offline = true
+        await m.pause(avoiding, days: 2)
+        #expect(m.prompts.map(\.templateId) == [11, 13])
+        let offline = TestSaves.day(saves)
+        await offline.load()
+        #expect(offline.prompts.map(\.templateId) == [11, 13])
+
+        // Back online, the server's page (which doesn't know yet) doesn't bring it back.
+        server.delay = { $0.method == "PATCH" ? .milliseconds(600) : nil }
+        server.offline = false
+        saves.kick()
+        let online = TestSaves.day(saves)
+        await online.load()
+        #expect(online.prompts.map(\.templateId) == [11, 13])
+        #expect(await eventually { saves.ops.isEmpty })
+        #expect(server.bodies("PATCH", "/api/prompt_templates/12").count == 1)
+    }
+
+    @Test func pastPagesCantPause() async throws {
+        let server = TestServer()
+        let saves = TestSaves.make(server)
+        let yesterday = DayDate(Date()).adding(days: -1)
+        let m = DayModel(date: yesterday, today: DayDate(Date()), saves: saves)
+        await m.load()
+        if let first = m.prompts.first { await m.pause(first, days: 3) }
+        #expect(await eventually { saves.ops.isEmpty })
+        #expect(server.requests.filter { $0.path.hasPrefix("/api/prompt_templates") && $0.method == "PATCH" }.isEmpty)
+    }
+
     @Test func resumingSendsAnEmptyPause() throws {
         let until: String? = nil
         let body = try APIClient.encoder.encode(["prompt_template": ["paused_until": until]])

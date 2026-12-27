@@ -704,6 +704,18 @@ struct PromptCardContent: View {
             } else if prompt.kind == .random && prompt.status != .pending {
                 Button("Ask for a different question", systemImage: "arrow.clockwise") { Task { await model.regenerate(prompt) } }
             }
+            // A question from Settings can be paused from today's page.
+            if model.isToday, prompt.templateId != nil {
+                Menu("Pause for a few days", systemImage: "pause") {
+                    Section(model.isAnswered(.prompt(prompt.id)) ? "What you wrote today stays." : "You can resume it any time in Settings.") {
+                        ForEach(Self.pauseChoices, id: \.days) { choice in
+                            Button(choice.label) { Task { await model.pause(prompt, days: choice.days) } }
+                                .accessibilityIdentifier("pause-for-\(choice.days)")
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pause-prompt-\(prompt.id)")
+            }
             Button(removeLabel, systemImage: "trash", role: .destructive) {
                 if model.isAnswered(.prompt(prompt.id)) {
                     confirmingRemove = true
@@ -723,6 +735,12 @@ struct PromptCardContent: View {
         .accessibilityLabel("Question options")
         .accessibilityIdentifier("prompt-options-\(prompt.id)")
     }
+
+    /// How long a question can be paused for from its card (Settings can
+    /// set any number of days).
+    static let pauseChoices: [(label: String, days: Int)] = [
+        ("For 1 day", 1), ("For 3 days", 3), ("For a week", 7), ("For two weeks", 14), ("For a month", 30),
+    ]
 
     private var removeLabel: String { model.isToday ? "Remove from today's page" : "Remove from this page" }
 

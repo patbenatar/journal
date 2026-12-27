@@ -285,7 +285,9 @@ final class SettingsModel {
 
     private func templateKey(_ id: Int) -> String { "template-\(id)" }
     private func templateMessageKey(_ id: Int) -> String { "template-\(id)-message" }
-    private func templatePauseKey(_ id: Int) -> String { "template-\(id)-pause" }
+    private func templatePauseKey(_ id: Int) -> String { Self.templatePauseKey(id) }
+    /// Also used by a question's card on today's page (DayModel.pause).
+    static func templatePauseKey(_ id: Int) -> String { "template-\(id)-pause" }
     private func templateCreateKey(_ id: Int) -> String { "template-\(id)-create" }
     private func templateRemoveKey(_ id: Int) -> String { "template-\(id)-remove" }
     private func reorderKey(_ kind: PromptKind) -> String { "templates-reorder-\(kind.rawValue)" }

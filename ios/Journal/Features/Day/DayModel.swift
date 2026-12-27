@@ -191,7 +191,7 @@ final class DayModel {
     private func adopt(_ incoming: Entry, fromServer: Bool) {
         let entry = fromServer ? saves.localize(incoming) : incoming
         let mine = Dictionary(prompts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var list = entry.prompts.filter { !(fromServer && saves.hasPending(removeKey($0.id))) }.map { p -> EntryPrompt in
+        var list = entry.prompts.filter { !(fromServer && (saves.hasPending(removeKey($0.id)) || pausing($0))) }.map { p -> EntryPrompt in
             guard fromServer, let local = mine[p.id] else { return p }
             var kept = p
             if saves.hasPending(doneKey(p.id)) || saves.hasPending(responseKey(p.id)) { kept.completedAt = local.completedAt }
@@ -328,6 +328,36 @@ final class DayModel {
         replace(prompt.id) { $0.status = .pending; $0.body = ""; $0.message = nil; $0.source = "openai" }
         saves.save(regenerateKey(prompt.id), "POST", "/api/entry_prompts/\(prompt.id)/regenerate", body: EmptyBody())
         keep()
+    }
+
+    /// Pauses this question's Settings question for `days` days, from its
+    /// card on today's page (the same pause as in Settings). It leaves the
+    /// page unless it's answered; ChatGPT still sees it. Offline, the pause
+    /// reaches the server once it can be reached.
+    func pause(_ prompt: EntryPrompt, days: Int) async {
+        guard isToday, let template = prompt.templateId else { return }
+        let until = date.adding(days: min(max(days, 1), SettingsModel.maxPauseDays)).iso
+        if var kept: [PromptTemplate] = saves.store.load(SettingsModel.templatesName),
+           let i = kept.firstIndex(where: { $0.id == template }) {
+            kept[i].pausedUntil = until
+            saves.store.save(kept, SettingsModel.templatesName)
+        }
+        saves.save(SettingsModel.templatePauseKey(template), "PATCH", "/api/prompt_templates/\(template)",
+                   body: ["prompt_template": ["paused_until": until]])
+        if !isAnswered(.prompt(prompt.id)) {
+            prompts.removeAll { $0.id == prompt.id }
+            if active == .prompt(prompt.id) { active = firstUnanswered }
+        }
+        keep()
+    }
+
+    /// Paused from its card while the pause is still on its way: the
+    /// server's page doesn't know yet, so it stays off this one.
+    private func pausing(_ p: EntryPrompt) -> Bool {
+        guard isToday, let template = p.templateId, saves.hasPending(SettingsModel.templatePauseKey(template)),
+              p.response.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isAnswered(.prompt(p.id)),
+              let kept: [PromptTemplate] = saves.store.load(SettingsModel.templatesName) else { return false }
+        return paused(kept.first { $0.id == template }?.pausedUntil)
     }
 
     // MARK: The horizon line
