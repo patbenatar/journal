@@ -65,13 +65,12 @@ final class SettingsTests: JournalUITestCase {
         XCTAssertTrue(el(app, "template-12").waitForExistence(timeout: 10))
         let pause = app.buttons["template-12-pause"]
         reveal(pause, in: app)
+        // One tap pauses it, with nothing more to confirm.
         pause.tap()
         let days = el(app, "template-12-pause-days")
         XCTAssertTrue(days.waitForExistence(timeout: 5))
+        XCTAssertTrue(labelled(days, "Paused for 3 days"))
         app.buttons["template-12-pause-days-Increment"].tap()
-        XCTAssertTrue(labelled(days, "Pause for 4 days"))
-        snap("settings-pause-choosing")
-        app.buttons["template-12-pause-confirm"].tap()
         XCTAssertTrue(labelled(days, "Paused for 4 days"))
         XCTAssertTrue(labelled(days, "Back on "))
         snap("settings-paused")
@@ -83,9 +82,11 @@ final class SettingsTests: JournalUITestCase {
         XCTAssertFalse(app.buttons["stacked-prompt-2"].exists)
         XCTAssertTrue(app.buttons["stacked-prompt-1"].exists || el(app, "prompt-card-1").exists)
 
+        // Settings opened again (a new model, from the server) still have it paused.
         openMenu(app, "Settings")
         let resume = app.buttons["template-12-resume"]
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        XCTAssertTrue(labelled(el(app, "template-12-pause-days"), "Paused for 4 days"))
         reveal(resume, in: app)
         resume.tap()
         XCTAssertTrue(app.buttons["template-12-pause"].waitForExistence(timeout: 5))
@@ -102,9 +103,7 @@ final class SettingsTests: JournalUITestCase {
         let pause = app.buttons["renewal-31-pause"]
         reveal(pause, in: app)
         pause.tap()
-        let confirm = app.buttons["renewal-31-pause-confirm"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        XCTAssertTrue(el(app, "renewal-31-pause-days").waitForExistence(timeout: 5))
         XCTAssertTrue(labelled(el(app, "renewal-31-pause-days"), "Paused for 3 days"))
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
         app.buttons["settings-done"].tap()

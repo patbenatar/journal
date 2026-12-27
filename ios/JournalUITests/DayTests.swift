@@ -245,6 +245,48 @@ final class DayTests: JournalUITestCase {
         XCTAssertFalse(app.buttons["stacked-prompt-3"].exists)
     }
 
+    func testPausingAQuestionFromItsCard() {
+        let app = waitForToday(launch())
+        XCTAssertTrue(el(app, "question-2").waitForExistence(timeout: 5), "What am I avoiding today? is open")
+        app.buttons["prompt-options-2"].tap()
+        let pause = app.buttons["pause-prompt-2"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        pause.tap()
+        let week = app.buttons["pause-for-7"]
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        snap("day-pause-question")
+        week.tap()
+        XCTAssertTrue(el(app, "question-2").waitForNonExistence(timeout: 5), "it leaves today's page")
+        XCTAssertFalse(app.buttons["stacked-prompt-2"].exists)
+        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 10))
+
+        // Settings (from the server) show it paused for the week.
+        openMenu(app, "Settings")
+        let days = el(app, "template-12-pause-days")
+        XCTAssertTrue(days.waitForExistence(timeout: 10))
+        XCTAssertTrue(NSPredicate(format: "label CONTAINS %@", "Paused for 7 days").evaluate(with: days))
+        app.buttons["settings-done"].tap()
+        // Coming back to the page, it's still off it.
+        XCTAssertTrue(el(app, "question-2").waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["stacked-prompt-2"].exists)
+    }
+
+    func testPausingAnAnsweredQuestionKeepsItToday() {
+        let app = waitForToday(launch())
+        let card = app.buttons["stacked-prompt-1"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        let options = app.buttons["prompt-options-1"]
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        app.buttons["pause-prompt-1"].tap()
+        let three = app.buttons["pause-for-3"]
+        XCTAssertTrue(three.waitForExistence(timeout: 5))
+        three.tap()
+        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 10))
+        XCTAssertTrue(el(app, "question-1").exists, "what you wrote today stays")
+    }
+
     func testWaitingForChatGPT() {
         let app = waitForToday(launch(["-ui-scenario", "waiting"]))
         app.buttons["stacked-prompt-3"].tap()
