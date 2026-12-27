@@ -119,6 +119,9 @@ struct PromptTemplate: Codable, Sendable, Equatable, Identifiable {
     var message: String?
     var active: Bool
     var position: Int
+    /// Paused until this day (yyyy-MM-dd, the first it's back): today's page
+    /// leaves it out unless it's answered. Nil when it isn't paused.
+    var pausedUntil: String? = nil
 }
 
 struct PromptTemplatesPage: Codable, Sendable {
@@ -138,6 +141,9 @@ struct Renewal: Codable, Sendable, Equatable, Identifiable {
     var inspirations: [String]
     /// Words to read (Markdown), opened from the renewal on the day page.
     var message: String
+    /// Paused until this day (yyyy-MM-dd, the first it's back): today's page
+    /// leaves it out unless it's done. Nil when it isn't paused.
+    var pausedUntil: String? = nil
 }
 
 struct RenewalsPage: Codable, Sendable {

@@ -324,6 +324,39 @@ final class LockedCounter: @unchecked Sendable {
         #expect(message.contains("back online"))
     }
 
+    /// A question or renewal paused in Settings is left off today's page,
+    /// online (the server leaves it out) and offline (laid out from the
+    /// Settings kept on the device).
+    @Test func pausedOnesAreLeftOffTodaysPage() async throws {
+        let server = TestServer()
+        let saves = TestSaves.make(server)
+        let tomorrow = DayDate(Date()).adding(days: 1).iso
+        for (path, field) in [("/api/prompt_templates/12", "prompt_template"), ("/api/renewals/31", "renewal")] {
+            saves.save(nil, "PATCH", path, body: [field: ["paused_until": tomorrow]])
+        }
+        #expect(await eventually { saves.ops.isEmpty })
+
+        let online = TestSaves.day(saves)
+        await online.load()
+        #expect(online.prompts.map(\.templateId) == [11, 13])
+        #expect(online.renewals.map(\.renewalId) == [32, 33, 34])
+
+        let offline = TestServer()
+        let kept = TestSaves.make(offline)
+        try await TestSaves.keepSettings(kept, from: server)
+        offline.offline = true
+        let m = TestSaves.day(kept)
+        await m.load()
+        #expect(m.prompts.map(\.templateId) == [11, 13])
+        #expect(m.renewals.map(\.renewalId) == [32, 33, 34])
+    }
+
+    @Test func resumingSendsAnEmptyPause() throws {
+        let until: String? = nil
+        let body = try APIClient.encoder.encode(["prompt_template": ["paused_until": until]])
+        #expect(String(decoding: body, as: UTF8.self) == #"{"prompt_template":{"paused_until":null}}"#)
+    }
+
     /// A new day, offline: the page is laid out from Settings kept on the
     /// device, written in, then matched to the server's page with nothing lost.
     @Test func aNewDayOfflineIsLaidOutAndMatchedUpLater() async throws {

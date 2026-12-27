@@ -31,6 +31,11 @@ struct DayDate: Hashable, Comparable, Sendable, Identifiable, CustomStringConver
         DayDate(Calendar.current.date(byAdding: .day, value: days, to: date)!)
     }
 
+    /// Whole days from this one to `other` (negative if it's earlier).
+    func days(until other: DayDate) -> Int {
+        Calendar.current.dateComponents([.day], from: date, to: other.date).day ?? 0
+    }
+
     static func < (a: DayDate, b: DayDate) -> Bool { (a.year, a.month, a.day) < (b.year, b.month, b.day) }
 
     /// "Sunday, December 6"

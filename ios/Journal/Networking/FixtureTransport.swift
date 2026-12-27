@@ -121,7 +121,7 @@ actor FixtureStore {
             return json(["entries": scenario == "empty" ? [] : Self.history(before: DayDate(todayIso)!), "has_more": false])
         case ("GET", "entries/:date"), ("POST", "entries/:date"):
             let date = parts[2]
-            if date == todayIso { return json(today) }
+            if date == todayIso { return json(shownToday(todayIso)) }
             if request.method == "POST" || DayDate(date)!.day % 3 != 0 { return json(Self.pastEntry(date)) }
             return json(["error": "not_found"], status: 404)
         case ("PATCH", "entries/:date"):
@@ -256,6 +256,23 @@ actor FixtureStore {
     /// Like the server (Prompts::JoinToday): an everyday question added in
     /// Settings joins today's page once it has words, and until it's answered
     /// follows Settings. (Templates the fixtures start with are older than the page.)
+    /// Today's page as the server shows it: a question or renewal paused in
+    /// Settings is left out unless it's answered or done.
+    private func shownToday(_ todayIso: String) -> [String: Any] {
+        func paused(_ list: [[String: Any]], _ id: Any?) -> Bool {
+            guard let id = id as? Int, let until = list.first(where: { $0["id"] as? Int == id })?["paused_until"] as? String else { return false }
+            return until > todayIso
+        }
+        var page = today
+        page["prompts"] = (today["prompts"] as! [[String: Any]]).filter { p in
+            !(paused(templates, p["template_id"]) && ((p["response"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        page["renewals"] = (today["renewals"] as! [[String: Any]]).filter { r in
+            !(paused(renewals, r["renewal_id"]) && r["done"] as? Bool != true)
+        }
+        return page
+    }
+
     private func joinToday(_ templateId: Int, removing: Bool = false) {
         guard templateId > 100, let template = templates.first(where: { ($0["id"] as! Int) == templateId }),
               template["kind"] as? String == "fixed" else { return }

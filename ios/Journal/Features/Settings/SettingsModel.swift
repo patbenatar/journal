@@ -59,6 +59,7 @@ final class SettingsModel {
             guard let local = mine[t.id] else { return t }
             if saves.hasPending(templateKey(t.id)) { t.body = local.body }
             if saves.hasPending(templateMessageKey(t.id)) { t.message = local.message }
+            if saves.hasPending(templatePauseKey(t.id)) { t.pausedUntil = local.pausedUntil }
             return t
         }
         list.removeAll { saves.hasPending(templateRemoveKey($0.id)) }
@@ -81,6 +82,7 @@ final class SettingsModel {
             if saves.hasPending(renewalIdeasKey(r.id)) { r.inspirations = local.inspirations }
             if saves.hasPending(renewalMessageKey(r.id)) { r.message = local.message }
             if saves.hasPending(renewalEveryKey(r.id)) { r.everyNDays = local.everyNDays }
+            if saves.hasPending(renewalPauseKey(r.id)) { r.pausedUntil = local.pausedUntil }
             return r
         }
         list.removeAll { saves.hasPending(renewalRemoveKey($0.id)) }
@@ -213,6 +215,37 @@ final class SettingsModel {
         keep()
     }
 
+    // MARK: Pausing
+
+    /// The user's today, as the server sees it.
+    var today: DayDate { me.flatMap { DayDate($0.today) } ?? DayDate(Date()) }
+
+    static let maxPauseDays = 60
+
+    /// The first day back after a pause of `days` from today (nil: not paused).
+    private func pausedUntil(_ days: Int?) -> String? {
+        days.map { today.adding(days: min(max($0, 1), Self.maxPauseDays)).iso }
+    }
+
+    /// Leaves a question off today's page for `days` days (nil resumes it,
+    /// and it's back on today's page at once). ChatGPT still sees it.
+    func pauseTemplate(_ id: Int, days: Int?) {
+        guard let i = templates?.firstIndex(where: { $0.id == id }) else { return }
+        let until = pausedUntil(days)
+        templates![i].pausedUntil = until
+        saves.save(templatePauseKey(id), "PATCH", "/api/prompt_templates/\(id)", body: ["prompt_template": ["paused_until": until]])
+        keep()
+    }
+
+    /// Leaves a renewal off today's page for `days` days (nil resumes it).
+    func pauseRenewal(_ id: Int, days: Int?) {
+        guard let i = renewals?.firstIndex(where: { $0.id == id }) else { return }
+        let until = pausedUntil(days)
+        renewals![i].pausedUntil = until
+        saves.save(renewalPauseKey(id), "PATCH", "/api/renewals/\(id)", body: ["renewal": ["paused_until": until]])
+        keep()
+    }
+
     // MARK: About you
 
     func setPersonalContext(_ value: String) {
@@ -252,6 +285,7 @@ final class SettingsModel {
 
     private func templateKey(_ id: Int) -> String { "template-\(id)" }
     private func templateMessageKey(_ id: Int) -> String { "template-\(id)-message" }
+    private func templatePauseKey(_ id: Int) -> String { "template-\(id)-pause" }
     private func templateCreateKey(_ id: Int) -> String { "template-\(id)-create" }
     private func templateRemoveKey(_ id: Int) -> String { "template-\(id)-remove" }
     private func reorderKey(_ kind: PromptKind) -> String { "templates-reorder-\(kind.rawValue)" }
@@ -259,6 +293,7 @@ final class SettingsModel {
     private func renewalIdeasKey(_ id: Int) -> String { "renewal-\(id)-ideas" }
     private func renewalMessageKey(_ id: Int) -> String { "renewal-\(id)-message" }
     private func renewalEveryKey(_ id: Int) -> String { "renewal-\(id)-every" }
+    private func renewalPauseKey(_ id: Int) -> String { "renewal-\(id)-pause" }
     private func renewalCreateKey(_ id: Int) -> String { "renewal-\(id)-create" }
     private func renewalRemoveKey(_ id: Int) -> String { "renewal-\(id)-remove" }
     private var renewalsReorderKey: String { "renewals-reorder" }

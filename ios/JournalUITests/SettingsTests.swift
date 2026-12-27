@@ -52,6 +52,66 @@ final class SettingsTests: JournalUITestCase {
         snap("settings-question-joins-today")
     }
 
+    /// Waits for a stepper's label (it carries the text beside it) to say `text`.
+    private func labelled(_ element: XCUIElement, _ text: String) -> Bool {
+        let says = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: element)
+        return XCTWaiter().wait(for: [says], timeout: 5) == .completed
+    }
+
+    func testPausingAQuestionAndResumingIt() {
+        let app = waitForToday(launch())
+        XCTAssertTrue(el(app, "question-2").waitForExistence(timeout: 5), "What am I avoiding today? is open")
+        openMenu(app, "Settings")
+        XCTAssertTrue(el(app, "template-12").waitForExistence(timeout: 10))
+        let pause = app.buttons["template-12-pause"]
+        reveal(pause, in: app)
+        pause.tap()
+        let days = el(app, "template-12-pause-days")
+        XCTAssertTrue(days.waitForExistence(timeout: 5))
+        days.buttons["Increment"].tap()
+        XCTAssertTrue(labelled(days, "Pause for 4 days"))
+        snap("settings-pause-choosing")
+        app.buttons["template-12-pause-confirm"].tap()
+        XCTAssertTrue(labelled(days, "Paused for 4 days"))
+        XCTAssertTrue(labelled(days, "Back on "))
+        snap("settings-paused")
+        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
+        app.buttons["settings-done"].tap()
+
+        // Off today's page; the answered one and the fresh one stay.
+        XCTAssertTrue(el(app, "question-2").waitForNonExistence(timeout: 10), "a paused question leaves today's page")
+        XCTAssertFalse(app.buttons["stacked-prompt-2"].exists)
+        XCTAssertTrue(app.buttons["stacked-prompt-1"].exists || el(app, "prompt-card-1").exists)
+
+        openMenu(app, "Settings")
+        let resume = app.buttons["template-12-resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        reveal(resume, in: app)
+        resume.tap()
+        XCTAssertTrue(app.buttons["template-12-pause"].waitForExistence(timeout: 5))
+        app.buttons["settings-done"].tap()
+        XCTAssertTrue(app.buttons["stacked-prompt-2"].waitForExistence(timeout: 10) || el(app, "prompt-card-2").waitForExistence(timeout: 5),
+                      "resuming brings it back at once")
+    }
+
+    func testPausingARenewal() {
+        let app = waitForToday(launch())
+        XCTAssertTrue(el(app, "renewal-41").waitForExistence(timeout: 10))
+        openMenu(app, "Settings")
+        XCTAssertTrue(el(app, "template-11").waitForExistence(timeout: 10))
+        let pause = app.buttons["renewal-31-pause"]
+        reveal(pause, in: app)
+        pause.tap()
+        let confirm = app.buttons["renewal-31-pause-confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(labelled(el(app, "renewal-31-pause-days"), "Paused for 3 days"))
+        XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
+        app.buttons["settings-done"].tap()
+        XCTAssertTrue(el(app, "renewal-41").waitForNonExistence(timeout: 10), "a paused renewal leaves today's page")
+        XCTAssertTrue(el(app, "renewal-43").exists, "the others stay")
+    }
+
     func testChoosingChatGPTShowsSetup() {
         let app = openSettings()
         reveal(app.buttons["source-chatgpt"], in: app)

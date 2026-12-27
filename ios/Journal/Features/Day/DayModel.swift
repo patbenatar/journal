@@ -154,7 +154,9 @@ final class DayModel {
         let chatgpt = saves.store.load("me", as: Me.self)?.freshQuestionSource == .chatgpt
         var layout = PageLayout(date: date.iso)
         var list: [EntryPrompt] = []
-        let usable = templates.filter { $0.active && !$0.body.trimmingCharacters(in: .whitespaces).isEmpty }.sorted { $0.position < $1.position }
+        // A paused one is left out, as the server's page leaves it out.
+        let usable = templates.filter { $0.active && !$0.body.trimmingCharacters(in: .whitespaces).isEmpty && !paused($0.pausedUntil) }
+            .sorted { $0.position < $1.position }
         for kind in [PromptKind.fixed, .random] {
             for t in usable where t.kind == kind {
                 let id = saves.newLocalID()
@@ -166,7 +168,7 @@ final class DayModel {
             }
         }
         var rows: [EntryRenewal] = []
-        for r in kept.sorted(by: { $0.position < $1.position }) where r.everyNDays <= 1 || r.upcoming.contains(date.iso) {
+        for r in kept.sorted(by: { $0.position < $1.position }) where (r.everyNDays <= 1 || r.upcoming.contains(date.iso)) && !paused(r.pausedUntil) {
             let id = saves.newLocalID()
             layout.renewals[id] = r.id
             rows.append(EntryRenewal(id: id, renewalId: r.id, name: r.name, inspiration: nil, message: r.message.isEmpty ? nil : r.message,
@@ -175,6 +177,11 @@ final class DayModel {
         saves.put(OutboxOp(key: layoutKey, method: "GET", path: "/api/entries/\(date.iso)", layout: layout))
         adopt(Entry(date: date.iso, notes: "", prompts: list, renewals: rows), fromServer: false)
         return true
+    }
+
+    /// Paused (in Settings) on this page's day.
+    private func paused(_ until: String?) -> Bool {
+        until.flatMap(DayDate.init).map { date < $0 } ?? false
     }
 
     /// A page from the server, or the copy kept on the device. The server's
