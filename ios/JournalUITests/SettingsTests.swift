@@ -68,7 +68,7 @@ final class SettingsTests: JournalUITestCase {
         pause.tap()
         let days = el(app, "template-12-pause-days")
         XCTAssertTrue(days.waitForExistence(timeout: 5))
-        days.buttons["Increment"].tap()
+        app.buttons["template-12-pause-days-Increment"].tap()
         XCTAssertTrue(labelled(days, "Pause for 4 days"))
         snap("settings-pause-choosing")
         app.buttons["template-12-pause-confirm"].tap()
