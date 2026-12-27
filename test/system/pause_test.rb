@@ -5,6 +5,12 @@ require "application_system_test_case"
 class PauseTest < ApplicationSystemTestCase
   def create_user(**attrs) = super(time_zone: "UTC", **attrs)
 
+  def open_template_card(template)
+    card = find("[data-testid=prompt-card]", text: template.body)
+    card.click if card[:"data-state"] == "stacked"
+    assert_selector "[data-testid=prompt-card][data-state=open]", text: template.body
+  end
+
   test "pausing a question, changing how long, and resuming it" do
     user = create_user
     sign_in_as(user)
@@ -16,12 +22,22 @@ class PauseTest < ApplicationSystemTestCase
     within first("[data-testid=fixed-templates] [data-testid=template-row]") do
       click_on "Pause for a few days"
       assert_selector "[data-testid=pause-days]", text: "3"
+      assert_selector "[data-testid=paused-until]", text: "Back on #{(user.today + 3).strftime('%A')}"
+    end
+    # One tap pauses it, with nothing more to confirm.
+    assert_eventually { template.reload.paused_until == user.today + 3 }
+    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
       click_on "More days"
       assert_selector "[data-testid=pause-days]", text: "4"
-      find("[data-testid=pause-confirm]").click
-      assert_selector "[data-testid=paused-until]", text: "Back on"
+      assert_selector "[data-testid=paused-until]", text: "Back on #{(user.today + 4).strftime('%A')}"
     end
     assert_eventually { template.reload.paused_until == user.today + 4 }
+
+    # It's kept: Settings opened again from scratch still show it paused.
+    visit "/settings"
+    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
+      assert_selector "[data-testid=pause-days]", text: "4"
+    end
 
     visit "/"
     assert_selector "[data-testid=prompt-card]", count: 2
@@ -47,6 +63,76 @@ class PauseTest < ApplicationSystemTestCase
     assert_selector "[data-testid=prompt-card]", text: template.body
   end
 
+  test "pausing a question from its card on today's page" do
+    user = create_user
+    sign_in_as(user)
+    template = user.prompt_templates.fixed.order(:position).first
+    open_template_card(template)
+    within(find("[data-testid=prompt-card][data-state=open]", text: template.body)) { click_on "Prompt options" }
+    find("[data-testid=pause-prompt]").click
+    assert_selector "[data-testid=pause-prompt-title]", text: "You can resume it any time in Settings"
+    find("[data-testid=pause-prompt-7]").click
+
+    assert_selector "[data-testid=prompt-card]", count: 2
+    assert_no_selector "[data-testid=prompt-card]", text: template.body
+    assert_eventually { template.reload.paused_until == user.today + 7 }
+
+    # Still off the page when it loads again, and paused in Settings.
+    visit "/"
+    assert_selector "[data-testid=prompt-card]", count: 2
+    assert_no_selector "[data-testid=prompt-card]", text: template.body
+    go_to "Settings"
+    within first("[data-testid=fixed-templates] [data-testid=template-row]") do
+      assert_selector "[data-testid=pause-days]", text: "7"
+      click_on "Resume now"
+    end
+    assert_eventually { template.reload.paused_until.nil? }
+    visit "/"
+    assert_selector "[data-testid=prompt-card]", count: 3
+  end
+
+  test "pausing an answered question from its card keeps it on today's page" do
+    user = create_user
+    template = user.prompt_templates.fixed.order(:position).first
+    Entries::Open.call(user: user, date: user.today).entry_prompts.find_by!(prompt_template: template).update!(response: "Already said something")
+    sign_in_as(user)
+    open_template_card(template)
+    within(find("[data-testid=prompt-card][data-state=open]", text: template.body)) { click_on "Prompt options" }
+    find("[data-testid=pause-prompt]").click
+    assert_selector "[data-testid=pause-prompt-title]", text: "What you wrote today stays"
+    click_on "Cancel"
+    assert_no_selector "[data-testid=pause-prompt-title]"
+    assert_nil template.reload.paused_until
+
+    within(find("[data-testid=prompt-card][data-state=open]", text: template.body)) { click_on "Prompt options" }
+    find("[data-testid=pause-prompt]").click
+    find("[data-testid=pause-prompt-3]").click
+    assert_eventually { template.reload.paused_until == user.today + 3 }
+    assert_selector "[data-testid=prompt-card]", count: 3
+    visit "/"
+    assert_selector "[data-testid=prompt-card]", count: 3
+  end
+
+  test "past pages have nothing to pause" do
+    user = create_user
+    Entries::Open.call(user: user, date: user.today - 1)
+    sign_in_as(user)
+    visit "/day/#{(user.today - 1).iso8601}"
+    open_card "[data-testid=prompt-card][data-kind=fixed]"
+    within(find("[data-testid=prompt-card][data-state=open]", match: :first)) { click_on "Prompt options" }
+    assert_selector "[data-testid=remove-prompt]"
+    assert_no_selector "[data-testid=pause-prompt]"
+  end
+
+  test "a question of your own can't be paused" do
+    user = create_user
+    sign_in_as(user)
+    find("[data-testid=add-prompt]").click
+    within(find("[data-testid=prompt-card][data-kind=custom][data-state=open]")) { click_on "Prompt options" }
+    assert_selector "[data-testid=remove-prompt]"
+    assert_no_selector "[data-testid=pause-prompt]"
+  end
+
   test "an answered question stays on today's page while paused" do
     user = create_user
     template = user.prompt_templates.fixed.order(:position).first
@@ -66,10 +152,6 @@ class PauseTest < ApplicationSystemTestCase
     go_to "Settings"
     within find("[data-testid=renewal-setting]") do
       click_on "Pause for a few days"
-      click_on "Cancel"
-      assert_button "Pause for a few days"
-      click_on "Pause for a few days"
-      find("[data-testid=pause-confirm]").click
       assert_selector "[data-testid=paused-until]"
     end
     assert_eventually { user.renewals.first.paused_until == user.today + 3 }

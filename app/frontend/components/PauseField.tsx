@@ -4,25 +4,23 @@ import { addDays, monthDay, parseIso, todayIso, weekday } from "../lib/dates"
 import { Minus, PauseIcon, Plus } from "./Icons"
 
 export const MAX_PAUSE_DAYS = 60
-const FIRST_PAUSE = 3
+export const FIRST_PAUSE = 3
 
-// Settings: pause a question or renewal for a few days. Until `pausedUntil`
-// (the first day it's back) today's page leaves it out, unless it's already
-// answered or done; it's still there for ChatGPT. Resuming brings it back to
-// today's page at once.
-export function PauseField({ saveKey, initial, save, what }: {
+// Settings: pause a question or renewal for a few days. One tap pauses it
+// (for FIRST_PAUSE days) and saves; the days can then be changed, each
+// change saved as it's made. Until `pausedUntil` (the first day it's back)
+// today's page leaves it out, unless it's already answered or done; it's
+// still there for ChatGPT. Resuming brings it back to today's page at once.
+export function PauseField({ saveKey, initial, save }: {
   saveKey: string
   initial: string | null
   save: (pausedUntil: string | null, opts: { keepalive: boolean }) => Promise<unknown>
-  what: string
 }) {
   // ("" while it isn't paused, for the autosave.)
   const [value, setValue] = useState(initial ?? "")
   useAutosave(saveKey, value, (v, opts) => save(v || null, opts))
   const pausedUntil = value || null
   const onChange = (v: string | null) => setValue(v ?? "")
-  const [choosing, setChoosing] = useState(false)
-  const [days, setDays] = useState(FIRST_PAUSE)
   const today = todayIso()
   const left = pausedUntil ? Math.round((parseIso(pausedUntil).getTime() - parseIso(today).getTime()) / 86_400_000) : 0
 
@@ -30,7 +28,7 @@ export function PauseField({ saveKey, initial, save, what }: {
     return (
       <div className="mt-1.5 rounded-xl bg-base px-3 py-2 text-[13px] text-soft" data-testid="pause-setting">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Days label="Paused for" days={left} onDays={(n) => onChange(addDays(today, n))} />
+          <PauseDays label="Paused for" days={left} onDays={(n) => onChange(addDays(today, n))} />
           <button type="button" onClick={() => onChange(null)} data-testid="resume" className="btn-quiet -mr-2 ml-auto text-[13px]">
             Resume now
           </button>
@@ -42,38 +40,10 @@ export function PauseField({ saveKey, initial, save, what }: {
     )
   }
 
-  if (choosing) {
-    return (
-      <div className="mt-1.5 rounded-xl bg-base px-3 py-2 text-[13px] text-soft" data-testid="pause-setting">
-        <p>Leave this {what} off your pages for a while. Anything you've already written stays.</p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Days label="Pause for" days={days} onDays={setDays} />
-          <div className="ml-auto flex">
-            <button type="button" onClick={() => setChoosing(false)} className="btn-quiet text-[13px] text-soft">Cancel</button>
-            <button
-              type="button"
-              data-testid="pause-confirm"
-              onClick={() => {
-                setChoosing(false)
-                onChange(addDays(today, days))
-              }}
-              className="btn-quiet -mr-2 text-[13px]"
-            >
-              Pause
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <button
       type="button"
-      onClick={() => {
-        setDays(FIRST_PAUSE)
-        setChoosing(true)
-      }}
+      onClick={() => onChange(addDays(today, FIRST_PAUSE))}
       data-testid="pause"
       className="btn-quiet -ml-3 text-[13px]"
     >
@@ -82,7 +52,7 @@ export function PauseField({ saveKey, initial, save, what }: {
   )
 }
 
-function Days({ label, days, onDays }: { label: string; days: number; onDays: (n: number) => void }) {
+export function PauseDays({ label, days, onDays }: { label: string; days: number; onDays: (n: number) => void }) {
   return (
     <div className="flex items-center gap-1">
       <span>{label}</span>

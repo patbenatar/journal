@@ -154,7 +154,6 @@ function RenewalRow({ renewal, first, last, focus, onName, onEvery, onMove, onRe
         saveKey={`renewal-${renewal.id}-pause`}
         initial={renewal.paused_until}
         save={(v, { keepalive }) => api.patch(`/api/renewals/${renewal.id}`, { renewal: { paused_until: v } }, { keepalive })}
-        what="renewal"
       />
       <RenewalIdeas renewalId={renewal.id} initial={renewal.inspirations} />
       <RenewalMessage renewalId={renewal.id} initial={renewal.message} />

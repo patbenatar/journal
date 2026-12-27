@@ -137,7 +137,10 @@ keep the `js` service running or `npm run build`).
   `EntryPresenter.full`): a paused one is left out unless already answered or
   done. It's still laid out on pages and ChatGPT still sees and fills it over
   MCP; resuming brings it back to today's page at once. Past pages show
-  everything.
+  everything. One tap pauses (Settings: 3 days, then change the days; a
+  question's card menu on today's page: 1 day to a month). Never put a
+  separate confirm step between choosing and saving: closing Settings with
+  an unconfirmed choice lost it.
 - **A question can carry a message** too (`entry_prompts.message`, Markdown):
   everyday ones from Settings (`prompt_templates.message`), fresh ones from
   ChatGPT (`submit_todays_questions` takes `{ question, message }`). An open

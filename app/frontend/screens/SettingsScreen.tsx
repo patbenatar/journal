@@ -373,7 +373,6 @@ function TemplateRow({ template, first, last, placeholder, focusId, onBody, onMo
           saveKey={`template-${template.id}-pause`}
           initial={template.paused_until}
           save={(v, { keepalive }) => api.patch(`/api/prompt_templates/${template.id}`, { prompt_template: { paused_until: v } }, { keepalive })}
-          what="question"
         />
       </div>
       <div className="flex shrink-0 items-center text-soft/70">

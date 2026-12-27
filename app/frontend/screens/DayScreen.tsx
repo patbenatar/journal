@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { api, ApiError, type Entry, type EntryPrompt, type EntryRenewal } from "../lib/api"
-import { monthDay, todayIso, weekday } from "../lib/dates"
+import { addDays, monthDay, todayIso, weekday } from "../lib/dates"
 import { navigate } from "../lib/router"
 import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
@@ -186,6 +186,18 @@ export function DayScreen({ date }: { date: string }) {
     }
   }
 
+  // Pauses the question's everyday question (Settings) from its card. It
+  // leaves today's page unless it's answered; ChatGPT still sees it.
+  const pausePrompt = async (prompt: EntryPrompt, days: number, answered: boolean) => {
+    if (!prompt.template_id) return
+    if (!answered) updatePrompts((ps) => ps.filter((p) => p.id !== prompt.id))
+    try {
+      await api.patch(`/api/prompt_templates/${prompt.template_id}`, { prompt_template: { paused_until: addDays(today, days) } })
+    } catch {
+      if (!answered) updatePrompts((ps) => [...ps, prompt].sort((a, b) => a.position - b.position))
+    }
+  }
+
   // Open a stacked card in place, put the cursor in it and bring its top into
   // view. iOS only raises the keyboard for a focus() made during the tap
   // itself, so the card is rendered synchronously (flushSync) and focused
@@ -279,6 +291,7 @@ export function DayScreen({ date }: { date: string }) {
             onActivate={setActiveKey}
             onRemove={removePrompt}
             onRegenerate={regenerate}
+            onPause={pausePrompt}
             onDone={setPromptDone}
           />
           </DayHorizon>
@@ -292,7 +305,7 @@ type CardMode = "open" | "stacked" | "all"
 
 // Every card stays mounted under one parent (keyed), so moving between open
 // and stacked never drops what's being typed or its pending autosave.
-function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onOpen, onClose, onActivate, onRemove, onRegenerate, onDone }: {
+function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onOpen, onClose, onActivate, onRemove, onRegenerate, onPause, onDone }: {
   entry: Entry
   date: string
   isToday: boolean
@@ -305,6 +318,7 @@ function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onO
   onActivate: (key: string) => void
   onRemove: (p: EntryPrompt) => void
   onRegenerate: (p: EntryPrompt) => void
+  onPause: (p: EntryPrompt, days: number, answered: boolean) => void
   onDone: (id: number, done: boolean, completedAt?: string | null) => void
 }) {
   const keys = [...entry.prompts.map(promptKey), NOTES_KEY]
@@ -337,6 +351,7 @@ function DayCards({ entry, date, isToday, view, activeKey, noneOpen, folded, onO
               onActivate={() => onActivate(key)}
               onRemove={() => onRemove(p)}
               onRegenerate={() => onRegenerate(p)}
+              onPause={(days, answered) => onPause(p, days, answered)}
               onDone={(done, at) => onDone(p.id, done, at)}
             />
           ) : (
@@ -472,7 +487,7 @@ function useAnswerDone({ prompt, response, mode, onDone }: { prompt: EntryPrompt
   return { done: prompt.done, written: enough, popping: horizon.flying.has(key) }
 }
 
-function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, onActivate, onRemove, onRegenerate, onDone }: {
+function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, onActivate, onRemove, onRegenerate, onPause, onDone }: {
   prompt: EntryPrompt
   mode: CardMode
   endsPile: boolean
@@ -483,11 +498,13 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
   onActivate: () => void
   onRemove: () => void
   onRegenerate: () => void
+  onPause: (days: number, answered: boolean) => void
   onDone: (done: boolean, at?: string | null) => void
 }) {
   const [response, setResponse] = useState(prompt.response)
   const [body, setBody] = useState(prompt.body)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [pausing, setPausing] = useState(false)
   // The question's message, read in a sheet.
   const sheet = useReadingSheet<true>()
   const bodyRef = useRef<HTMLTextAreaElement>(null)
@@ -514,6 +531,10 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
     actions.push({ label: "Don't wait, write one now", onSelect: onRegenerate, testId: "write-now" })
   } else if (prompt.kind === "random" && prompt.status !== "pending") {
     actions.push({ label: "Ask for a different question", onSelect: onRegenerate, testId: "regenerate-prompt" })
+  }
+  // A question from Settings can be paused from today's page.
+  if (isToday && prompt.template_id) {
+    actions.push({ label: "Pause for a few days", onSelect: () => setPausing(true), testId: "pause-prompt" })
   }
   actions.push({
     label: isToday ? "Remove from today's page" : "Remove from this page",
@@ -625,6 +646,21 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
       )}
 
       <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} actions={actions} />
+      <ActionSheet
+        open={pausing}
+        onClose={() => setPausing(false)}
+        title={
+          <span data-testid="pause-prompt-title">
+            Leave this question off your pages for a while.{" "}
+            {response.trim() ? "What you wrote today stays." : "You can resume it any time in Settings."}
+          </span>
+        }
+        actions={PAUSE_CHOICES.map(([label, days]) => ({
+          label,
+          testId: `pause-prompt-${days}`,
+          onSelect: () => onPause(days, !!response.trim()),
+        }))}
+      />
       {sheet.reading && prompt.message && (
         <ReadingSheet
           id={`prompt-sheet-${prompt.id}`}
@@ -639,6 +675,16 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
     </section>
   )
 }
+
+// How long a question can be paused for from its card (Settings can set any
+// number of days).
+const PAUSE_CHOICES: [string, number][] = [
+  ["For 1 day", 1],
+  ["For 3 days", 3],
+  ["For a week", 7],
+  ["For two weeks", 14],
+  ["For a month", 30],
+]
 
 const NOTES_QUESTION = "Anything else on your mind?"
 
