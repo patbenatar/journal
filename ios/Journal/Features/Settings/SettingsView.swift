@@ -11,21 +11,18 @@ struct SettingsView: View {
     @State private var confirmingSignOut = false
     @State private var disconnecting: Connection?
     @State private var copied: String?
-    @FocusState private var focusedTemplate: Int?
-    @FocusState private var focusedRenewal: Int?
-    /// The renewal whose ideas are open.
-    @State private var ideasFor: Int?
-    /// The renewal whose message is open.
-    @State private var messageFor: Int?
-    /// The everyday question whose message is being written.
-    @State private var templateMessageFor: Int?
+    /// The pages open over the list: a question's or renewal's own page,
+    /// and what those open.
+    @State private var path: [SettingsRoute] = []
+    /// Reordering (and removing from) the lists.
+    @State private var editMode: EditMode = .inactive
 
     static let scheduledTask = "Every morning, use my Journal app: call get_todays_questions, then write one fresh journaling question for each open slot, following that slot's instructions and drawing on what you know about me and what I've been working through lately. Don't repeat recent questions. Save them with submit_todays_questions, then reply with one word: Done."
 
     static let chatgptAsk = "For my journaling app: summarize what you know about what I've been dealing with lately — themes from therapy, stresses, goals, relationships, and what I'm working on. Write it as notes in the second person, under 300 words."
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if let model, let me = session.me {
                     form(model: model, me: me)
@@ -106,36 +103,20 @@ struct SettingsView: View {
         .readableList()
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .navigationDestination(item: $ideasFor) { id in
-            if let renewal = model.renewals?.first(where: { $0.id == id }) {
-                RenewalIdeasView(model: model, renewal: renewal)
-            }
+        .environment(\.editMode, $editMode)
+        .navigationDestination(for: SettingsRoute.self) { route in
+            destination(route, model: model)
         }
-        .navigationDestination(item: $messageFor) { id in
-            if let renewal = model.renewals?.first(where: { $0.id == id }) {
-                MessageView(title: renewal.name, initial: renewal.message, placeholder: "Words to read when it comes up",
-                            hint: "Opens from the renewal on your day page.") { model.setRenewalMessage(renewal.id, $0) }
-            }
-        }
-        .navigationDestination(item: $templateMessageFor) { id in
-            if let template = model.templates?.first(where: { $0.id == id }) {
-                MessageView(title: template.body, initial: template.message ?? "", placeholder: "More to read with this question",
-                            hint: "Opens from the question on your day page.") { model.setTemplateMessage(template.id, $0) }
-            }
-        }
+        // Something added opens on its own page, ready for its words.
         .onChange(of: model.focusTemplate) { _, id in
             guard let id else { return }
             model.focusTemplate = nil
-            // A row made on the device appears at once; let it reach the
-            // list before the cursor goes in.
-            Task { try? await Task.sleep(for: .milliseconds(150)); focusedTemplate = id }
+            path.append(.template(id))
         }
         .onChange(of: model.focusRenewal) { _, id in
             guard let id else { return }
             model.focusRenewal = nil
-            // A row made on the device appears at once; let it reach the
-            // list before the cursor goes in.
-            Task { try? await Task.sleep(for: .milliseconds(150)); focusedRenewal = id }
+            path.append(.renewal(id))
         }
         .overlay {
             if model.failed {
@@ -151,32 +132,13 @@ struct SettingsView: View {
     private func templateSection(model: SettingsModel, kind: PromptKind, title: String, hint: String, placeholder: String, add: String) -> some View {
         Section {
             ForEach(model.templates(kind)) { template in
-                VStack(alignment: .leading, spacing: 8) {
-                    TextField(placeholder, text: Binding(get: { template.body }, set: { model.setBody(template.id, $0) }), axis: .vertical)
-                        .font(.serif(17))
-                        .foregroundStyle(Color.ink)
-                        .lineLimit(1...)
-                        .focused($focusedTemplate, equals: template.id)
-                        .accessibilityLabel(kind == .fixed ? "Daily question" : "Fresh question instructions")
-                        .accessibilityIdentifier("template-\(template.id)")
-                    // Everyday questions can carry more to read; ChatGPT writes fresh ones' own.
-                    if kind == .fixed {
-                        // Borderless, so only the button opens it, not the whole row.
-                        Button { templateMessageFor = template.id } label: {
-                            HStack(spacing: 6) {
-                                Text((template.message ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Add a message" : "Message")
-                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
-                            }
-                            .font(.system(size: 15))
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityIdentifier("template-message-\(template.id)")
-                    }
-                    PauseControl(pausedUntil: template.pausedUntil, today: model.today, id: "template-\(template.id)") {
-                        model.pauseTemplate(template.id, days: $0)
-                    }
+                let state = SettingState.of(template, today: model.today)
+                NavigationLink(value: SettingsRoute.template(template.id)) {
+                    SettingRowLabel(text: template.body, placeholder: kind == .fixed ? "A question with no words yet" : "No instructions yet",
+                                    state: state, fresh: kind == .random)
                 }
-                .padding(.vertical, 4)
+                .accessibilityIdentifier("template-\(template.id)")
+                .swipeActions(edge: .leading) { pauseAction(paused: state?.paused == true) { model.pauseTemplate(template.id, days: $0) } }
             }
             .onDelete { offsets in
                 let doomed = offsets.map { model.templates(kind)[$0] }
@@ -188,10 +150,14 @@ struct SettingsView: View {
             Button(add, systemImage: "plus") { Task { await model.add(kind) } }
                 .accessibilityIdentifier("add-\(kind.rawValue)")
         } header: {
-            if kind == .random {
-                Label(title, systemImage: "sparkle").labelStyle(TrailingIconLabelStyle(tint: .dusk))
-            } else {
-                Text(title)
+            HStack {
+                if kind == .random {
+                    Label(title, systemImage: "sparkle").labelStyle(TrailingIconLabelStyle(tint: .dusk))
+                } else {
+                    Text(title)
+                }
+                Spacer()
+                reorderButton(id: "reorder-\(kind.rawValue)", count: model.templates(kind).count)
             }
         } footer: {
             Text(hint)
@@ -204,7 +170,12 @@ struct SettingsView: View {
     private func renewalsSection(model: SettingsModel) -> some View {
         Section {
             ForEach(model.renewals ?? []) { renewal in
-                renewalRow(model: model, renewal: renewal)
+                let state = SettingState.of(renewal, today: model.today)
+                NavigationLink(value: SettingsRoute.renewal(renewal.id)) {
+                    SettingRowLabel(text: renewal.name, placeholder: "A renewal with no name yet", state: state)
+                }
+                .accessibilityIdentifier("renewal-setting-\(renewal.id)")
+                .swipeActions(edge: .leading) { pauseAction(paused: state?.paused == true) { model.pauseRenewal(renewal.id, days: $0) } }
             }
             .onDelete { offsets in
                 let doomed = offsets.map { (model.renewals ?? [])[$0] }
@@ -216,80 +187,63 @@ struct SettingsView: View {
             Button("Add a renewal", systemImage: "plus") { Task { await model.addRenewal() } }
                 .accessibilityIdentifier("add-renewal")
         } header: {
-            Text("Renewals")
+            HStack {
+                Text("Renewals")
+                Spacer()
+                reorderButton(id: "reorder-renewals", count: (model.renewals ?? []).count)
+            }
         } footer: {
             Text("Small things that renew you, to tick off on today's page. Now-and-then ones come once every few days, on a day picked at random.")
         }
         .listRowBackground(Color.surface)
     }
 
-    private func renewalRow(model: SettingsModel, renewal: Renewal) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            TextField("For example: Walk outside", text: Binding(get: { renewal.name }, set: { model.setRenewalName(renewal.id, $0) }))
-                .font(.system(size: 17))
-                .foregroundStyle(Color.ink)
-                .focused($focusedRenewal, equals: renewal.id)
-                .accessibilityLabel("Renewal")
-                .accessibilityIdentifier("renewal-name-\(renewal.id)")
-            Picker("How often", selection: Binding(get: { renewal.everyNDays > 1 },
-                                                   set: { occasional in Task { await model.setRenewalEvery(renewal.id, occasional ? 3 : 1) } })) {
-                Text("Every day").tag(false)
-                Text("Now and then").tag(true)
+    /// Reordering is its own mode: the rows become just their words, with
+    /// remove and move handles. Only worth offering with two or more.
+    @ViewBuilder
+    private func reorderButton(id: String, count: Int) -> some View {
+        if count > 1 || editMode.isEditing {
+            Button(editMode.isEditing ? "Done" : "Reorder") {
+                withAnimation { editMode = editMode.isEditing ? .inactive : .active }
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("renewal-often-\(renewal.id)")
-            if renewal.everyNDays > 1 {
-                Stepper(value: Binding(get: { renewal.everyNDays }, set: { days in Task { await model.setRenewalEvery(renewal.id, days) } }),
-                        in: 2...30) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Once every \(renewal.everyNDays) days").foregroundStyle(Color.ink)
-                        if let next = renewal.upcoming.first.flatMap({ DayDate($0) }) {
-                            Text("Next: \(nextLabel(next))").font(.system(size: 13)).foregroundStyle(Color.soft)
-                        }
-                    }
-                }
-                .accessibilityIdentifier("renewal-every-\(renewal.id)")
-            }
-            // Borderless, so only the button opens the ideas, not the whole row.
-            Button { ideasFor = renewal.id } label: {
-                HStack(spacing: 6) {
-                    Text(ideasLabel(renewal.inspirations))
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
-                }
-                .font(.system(size: 15))
-            }
-            .buttonStyle(.borderless)
-            .accessibilityIdentifier("renewal-ideas-\(renewal.id)")
-            Button { messageFor = renewal.id } label: {
-                HStack(spacing: 6) {
-                    Text(renewal.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Add a message" : "Message")
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
-                }
-                .font(.system(size: 15))
-            }
-            .buttonStyle(.borderless)
-            .accessibilityIdentifier("renewal-message-\(renewal.id)")
-            PauseControl(pausedUntil: renewal.pausedUntil, today: model.today, id: "renewal-\(renewal.id)") {
-                model.pauseRenewal(renewal.id, days: $0)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-
-    private func ideasLabel(_ ideas: [String]) -> String {
-        let count = ideas.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
-        switch count {
-        case 0: return "Add ideas"
-        case 1: return "1 idea"
-        default: return "\(count) ideas"
+            .font(.system(size: 14))
+            .textCase(nil)
+            .tint(Color.sage)
+            .accessibilityIdentifier(id)
         }
     }
 
-    private func nextLabel(_ day: DayDate) -> String {
-        let today = DayDate(Date())
-        if day == today { return "today" }
-        if day == today.adding(days: 1) { return "tomorrow" }
-        return day.date.formatted(.dateTime.weekday(.wide))
+    /// Swiping a row from the left pauses it for a few days at once (or
+    /// resumes a paused one): the same pause as on its page.
+    private func pauseAction(paused: Bool, _ pause: @escaping (Int?) -> Void) -> some View {
+        Button(paused ? "Resume" : "Pause", systemImage: paused ? "play" : "pause") {
+            pause(paused ? nil : PauseControl.firstPause)
+        }
+        .tint(Color.sage)
+    }
+
+    @ViewBuilder
+    private func destination(_ route: SettingsRoute, model: SettingsModel) -> some View {
+        switch route {
+        case .template(let id):
+            TemplateSettingsView(model: model, id: id)
+        case .renewal(let id):
+            RenewalSettingsView(model: model, id: id)
+        case .renewalIdeas(let id):
+            if let renewal = model.renewals?.first(where: { $0.id == id }) {
+                RenewalIdeasView(model: model, renewal: renewal)
+            }
+        case .renewalMessage(let id):
+            if let renewal = model.renewals?.first(where: { $0.id == id }) {
+                MessageView(title: renewal.name, initial: renewal.message, placeholder: "Words to read when it comes up",
+                            hint: "Opens from the renewal on your day page.") { model.setRenewalMessage(renewal.id, $0) }
+            }
+        case .templateMessage(let id):
+            if let template = model.templates?.first(where: { $0.id == id }) {
+                MessageView(title: template.body, initial: template.message ?? "", placeholder: "More to read with this question",
+                            hint: "Opens from the question on your day page.") { model.setTemplateMessage(template.id, $0) }
+            }
+        }
     }
 
     private func questionWriter(model: SettingsModel, me: Me) -> some View {

@@ -59,6 +59,8 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Open a past day; go to any date
 
 ## Settings
+- [x][ ] A quiet list: each question or renewal is a row of its words and at most one line of state ("With a message", "Every 3 days, next on Thursday", "Paused until Monday, January 4"; a paused one's words step down to soft), opening its own page with every control in order: words, Pause, How often, Ideas, Message, Delete. Each section has a Reorder mode (remove, move up/down). Adding one opens its page.
+  - Web: `/settings/questions/:id`, `/settings/renewals/:id`. iOS: a NavigationLink to a Form; a swipe on a row pauses or resumes it; EditButton for reordering.
 - [x][x] Questions for every day: add, edit, remove, reorder
 - [x][x] Fresh questions: add, edit, remove, reorder
 - [x][x] Who writes fresh questions (this app / your ChatGPT)

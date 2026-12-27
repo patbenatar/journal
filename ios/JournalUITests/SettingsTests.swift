@@ -7,8 +7,29 @@ final class SettingsTests: JournalUITestCase {
         return app
     }
 
+    /// Opens a question's or renewal's own page from its row.
+    private func openRow(_ app: XCUIApplication, _ id: String) {
+        let row = app.buttons[id]
+        reveal(row, in: app)
+        row.tap()
+    }
+
+    /// Back to the list (or the page before).
+    private func back(_ app: XCUIApplication) {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+    }
+
+    /// Waits for an element's label to contain `text`.
+    private func labelled(_ element: XCUIElement, _ text: String) -> Bool {
+        let says = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: element)
+        return XCTWaiter().wait(for: [says], timeout: 5) == .completed
+    }
+
     func testSettingsLightAndDark() {
         let app = openSettings()
+        // Each row: its words, and at most one line of state.
+        XCTAssertTrue(labelled(app.buttons["template-12"], "With a message"))
+        XCTAssertTrue(labelled(app.buttons["renewal-setting-34"], "3 ideas"))
         snap("settings-top")
         reveal(app.buttons["sign-out"], in: app)
         snap("settings-bottom")
@@ -20,10 +41,16 @@ final class SettingsTests: JournalUITestCase {
     func testAddingADailyQuestion() {
         let app = openSettings()
         app.buttons["add-fixed"].tap()
+        // It opens on its own page, ready for its words.
+        let field = el(app, "template-body--1")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new question takes the cursor")
         dismissKeyboardTip(app)
         app.typeText("What did I learn today?")
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
+        snap("settings-question-page")
+        back(app)
+        XCTAssertTrue(labelled(app.buttons["template--1"], "What did I learn today?"), "the list shows it")
     }
 
     /// A question added in Settings joins today's page, to answer straight away.
@@ -36,6 +63,7 @@ final class SettingsTests: JournalUITestCase {
         dismissKeyboardTip(app)
         app.typeText("What did I learn today?")
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
+        back(app)
         app.buttons["settings-done"].tap()
 
         // The fixtures give the new template id 501 and its copy on the page 502.
@@ -52,19 +80,14 @@ final class SettingsTests: JournalUITestCase {
         snap("settings-question-joins-today")
     }
 
-    /// Waits for a stepper's label (it carries the text beside it) to say `text`.
-    private func labelled(_ element: XCUIElement, _ text: String) -> Bool {
-        let says = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: element)
-        return XCTWaiter().wait(for: [says], timeout: 5) == .completed
-    }
-
     func testPausingAQuestionAndResumingIt() {
         let app = waitForToday(launch())
         XCTAssertTrue(el(app, "question-2").waitForExistence(timeout: 5), "What am I avoiding today? is open")
         openMenu(app, "Settings")
         XCTAssertTrue(el(app, "template-12").waitForExistence(timeout: 10))
+        openRow(app, "template-12")
         let pause = app.buttons["template-12-pause"]
-        reveal(pause, in: app)
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
         // One tap pauses it, with nothing more to confirm.
         pause.tap()
         let days = el(app, "template-12-pause-days")
@@ -75,6 +98,10 @@ final class SettingsTests: JournalUITestCase {
         XCTAssertTrue(labelled(days, "Back on "))
         snap("settings-paused")
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
+        back(app)
+        // The row says so, and rests.
+        XCTAssertTrue(labelled(app.buttons["template-12"], "Paused until"))
+        snap("settings-paused-row")
         app.buttons["settings-done"].tap()
 
         // Off today's page; the answered one and the fresh one stay.
@@ -84,15 +111,35 @@ final class SettingsTests: JournalUITestCase {
 
         // Settings opened again (a new model, from the server) still have it paused.
         openMenu(app, "Settings")
+        XCTAssertTrue(el(app, "template-12").waitForExistence(timeout: 10))
+        XCTAssertTrue(labelled(app.buttons["template-12"], "Paused until"))
+        openRow(app, "template-12")
         let resume = app.buttons["template-12-resume"]
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         XCTAssertTrue(labelled(el(app, "template-12-pause-days"), "Paused for 4 days"))
-        reveal(resume, in: app)
         resume.tap()
         XCTAssertTrue(app.buttons["template-12-pause"].waitForExistence(timeout: 5))
+        back(app)
         app.buttons["settings-done"].tap()
         XCTAssertTrue(app.buttons["stacked-prompt-2"].waitForExistence(timeout: 10) || el(app, "prompt-card-2").waitForExistence(timeout: 5),
                       "resuming brings it back at once")
+    }
+
+    func testSwipingARowPausesIt() {
+        let app = openSettings()
+        let row = app.buttons["template-11"]
+        row.swipeRight()
+        let pause = app.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        snap("settings-swipe-pause")
+        pause.tap()
+        XCTAssertTrue(labelled(row, "Paused until"), "one tap pauses it")
+        row.swipeRight()
+        let resume = app.buttons["Resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+        let rested = expectation(for: NSPredicate(format: "NOT (label CONTAINS 'Paused')"), evaluatedWith: row)
+        XCTAssertEqual(XCTWaiter().wait(for: [rested], timeout: 5), .completed)
     }
 
     func testPausingARenewal() {
@@ -100,15 +147,45 @@ final class SettingsTests: JournalUITestCase {
         XCTAssertTrue(el(app, "renewal-41").waitForExistence(timeout: 10))
         openMenu(app, "Settings")
         XCTAssertTrue(el(app, "template-11").waitForExistence(timeout: 10))
+        openRow(app, "renewal-setting-31")
         let pause = app.buttons["renewal-31-pause"]
-        reveal(pause, in: app)
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        snap("settings-renewal-page")
         pause.tap()
         XCTAssertTrue(el(app, "renewal-31-pause-days").waitForExistence(timeout: 5))
         XCTAssertTrue(labelled(el(app, "renewal-31-pause-days"), "Paused for 3 days"))
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5))
+        back(app)
+        XCTAssertTrue(labelled(app.buttons["renewal-setting-31"], "Paused until"))
         app.buttons["settings-done"].tap()
         XCTAssertTrue(el(app, "renewal-41").waitForNonExistence(timeout: 10), "a paused renewal leaves today's page")
         XCTAssertTrue(el(app, "renewal-43").exists, "the others stay")
+    }
+
+    func testReorderingAndRemovingARenewal() {
+        let app = openSettings()
+        let reorder = app.buttons["reorder-renewals"]
+        reveal(reorder, in: app)
+        reorder.tap()
+        XCTAssertTrue(labelled(app.buttons["reorder-renewals"], "Done"))
+        snap("settings-reorder")
+        let remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Delete'")).firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "each row can be removed while reordering")
+        app.buttons["reorder-renewals"].tap()
+        XCTAssertTrue(labelled(app.buttons["reorder-renewals"], "Reorder"))
+    }
+
+    func testDeletingFromItsPage() {
+        let app = openSettings()
+        openRow(app, "renewal-setting-33")
+        let delete = app.buttons["delete-setting"]
+        reveal(delete, in: app)
+        delete.tap()
+        // The dialog's button, not the row under it (same label).
+        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Delete this renewal' AND identifier != 'delete-setting'")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.buttons["renewal-setting-33"].waitForNonExistence(timeout: 5), "gone from the list")
     }
 
     func testChoosingChatGPTShowsSetup() {
@@ -140,30 +217,33 @@ final class SettingsTests: JournalUITestCase {
         let app = openSettings()
         let add = app.buttons["add-renewal"]
         reveal(add, in: app)
-        XCTAssertTrue(el(app, "renewal-name-34").exists, "existing renewals are listed")
+        XCTAssertTrue(el(app, "renewal-setting-34").exists, "existing renewals are listed")
         add.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new renewal takes the cursor")
         dismissKeyboardTip(app)
         let name = el(app, "renewal-name--1")
         name.typeText("Drink a glass of water")
         XCTAssertTrue(waitForValue(name, "Drink a glass of water"))
-        // Return puts the keyboard away so the rest of the row can be reached.
+        // Return puts the keyboard away so the rest of the page can be reached.
         name.typeText("\n")
         XCTAssertTrue(waitForGone(app.keyboards.firstMatch))
 
         let often = el(app, "renewal-often--1")
-        reveal(often, in: app)
+        XCTAssertTrue(often.waitForExistence(timeout: 5))
         often.buttons["Now and then"].tap()
         XCTAssertTrue(app.staticTexts["Once every 3 days"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Next: tomorrow"].waitForExistence(timeout: 5))
         snap("settings-renewals")
+        back(app)
+        XCTAssertTrue(labelled(app.buttons["renewal-setting--1"], "Every 3 days"))
     }
 
     func testARenewalsIdeas() {
         let app = openSettings()
+        openRow(app, "renewal-setting-34")
         let open = app.buttons["renewal-ideas-34"]
-        reveal(open, in: app)
-        XCTAssertEqual(open.label, "3 ideas")
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        XCTAssertTrue(open.label.contains("3 ideas"))
         open.tap()
         XCTAssertTrue(el(app, "idea-2").waitForExistence(timeout: 5), "the ideas are listed")
         app.buttons["add-idea"].tap()
@@ -178,17 +258,18 @@ final class SettingsTests: JournalUITestCase {
         XCTAssertTrue(waitForValue(fresh, "A cousin"))
         XCTAssertFalse(el(app, "idea-5").exists, "just one")
         snap("settings-renewal-ideas")
-        app.navigationBars["Call someone I love"].buttons["BackButton"].tap()
-        XCTAssertTrue(app.buttons["renewal-ideas-34"].waitForExistence(timeout: 5))
-        let counted = expectation(for: NSPredicate(format: "label == '4 ideas'"), evaluatedWith: app.buttons["renewal-ideas-34"])
-        XCTAssertEqual(XCTWaiter().wait(for: [counted], timeout: 5), .completed, "the count follows")
+        back(app)
+        XCTAssertTrue(labelled(app.buttons["renewal-ideas-34"], "4 ideas"), "the count follows")
+        back(app)
+        XCTAssertTrue(labelled(app.buttons["renewal-setting-34"], "4 ideas"), "and the row's line")
     }
 
     func testARenewalsMessage() {
         let app = openSettings()
+        openRow(app, "renewal-setting-31")
         let open = app.buttons["renewal-message-31"]
         reveal(open, in: app)
-        XCTAssertEqual(open.label, "Add a message")
+        XCTAssertTrue(open.label.contains("Add a message"))
         open.tap()
         let field = el(app, "message-field")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -197,18 +278,22 @@ final class SettingsTests: JournalUITestCase {
         field.typeText("- Notice three things you can hear")
         XCTAssertTrue(waitForValue(field, "- Notice three things you can hear"))
         snap("settings-renewal-message")
-        app.navigationBars["Walk outside"].buttons["BackButton"].tap()
-        let named = expectation(for: NSPredicate(format: "label == 'Message'"), evaluatedWith: app.buttons["renewal-message-31"])
-        XCTAssertEqual(XCTWaiter().wait(for: [named], timeout: 5), .completed, "it now has one")
+        back(app)
+        XCTAssertTrue(labelled(app.buttons["renewal-message-31"], "Message"), "it now has one")
+        XCTAssertFalse(app.buttons["renewal-message-31"].label.contains("Add"))
     }
 
     func testAQuestionsMessage() {
         let app = openSettings()
         // Everyday questions can carry one; fresh questions get theirs from ChatGPT.
-        XCTAssertEqual(app.buttons["template-message-12"].label, "Message")
+        openRow(app, "template-13")
+        XCTAssertTrue(el(app, "template-body-13").waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["template-message-13"].exists)
+        back(app)
+        openRow(app, "template-11")
         let open = app.buttons["template-message-11"]
-        XCTAssertEqual(open.label, "Add a message")
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        XCTAssertTrue(open.label.contains("Add a message"))
         open.tap()
         let field = el(app, "message-field")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -217,8 +302,9 @@ final class SettingsTests: JournalUITestCase {
         field.typeText("- Unclench your jaw")
         XCTAssertTrue(waitForValue(field, "- Unclench your jaw"))
         snap("settings-question-message")
-        app.navigationBars.buttons["BackButton"].firstMatch.tap()
-        let named = expectation(for: NSPredicate(format: "label == 'Message'"), evaluatedWith: app.buttons["template-message-11"])
-        XCTAssertEqual(XCTWaiter().wait(for: [named], timeout: 5), .completed, "it now has one")
+        back(app)
+        XCTAssertFalse(app.buttons["template-message-11"].label.contains("Add"), "it now has one")
+        back(app)
+        XCTAssertTrue(labelled(app.buttons["template-11"], "With a message"))
     }
 }

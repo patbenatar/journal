@@ -106,6 +106,6 @@ final class OfflineTests: JournalUITestCase {
         app = launch(["-ui-keep-store", "-ui-route", "settings"])
         XCTAssertTrue(el(app, "template-11").waitForExistence(timeout: 10))
         waitForSynced(app)
-        XCTAssertTrue(any(app, "value", "==", "What did I learn today?").waitForExistence(timeout: 5), "it reached the server, and stays")
+        XCTAssertTrue(any(app, "label", "CONTAINS", "What did I learn today?").waitForExistence(timeout: 5), "it reached the server, and stays")
     }
 }

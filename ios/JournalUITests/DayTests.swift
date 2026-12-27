@@ -262,9 +262,14 @@ final class DayTests: JournalUITestCase {
 
         // Settings (from the server) show it paused for the week.
         openMenu(app, "Settings")
+        let row = app.buttons["template-12"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.label.contains("Paused until"))
+        row.tap()
         let days = el(app, "template-12-pause-days")
         XCTAssertTrue(days.waitForExistence(timeout: 10))
         XCTAssertTrue(NSPredicate(format: "label CONTAINS %@", "Paused for 7 days").evaluate(with: days))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["settings-done"].tap()
         // Coming back to the page, it's still off it.
         XCTAssertTrue(el(app, "question-2").waitForNonExistence(timeout: 5))
