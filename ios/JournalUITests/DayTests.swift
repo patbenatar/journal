@@ -252,7 +252,7 @@ final class DayTests: JournalUITestCase {
         let pause = app.buttons["pause-prompt-2"]
         XCTAssertTrue(pause.waitForExistence(timeout: 5))
         pause.tap()
-        let week = app.buttons["pause-for-7"]
+        let week = app.buttons["For a week"]
         XCTAssertTrue(week.waitForExistence(timeout: 5))
         snap("day-pause-question")
         week.tap()
@@ -280,7 +280,7 @@ final class DayTests: JournalUITestCase {
         XCTAssertTrue(options.waitForExistence(timeout: 5))
         options.tap()
         app.buttons["pause-prompt-1"].tap()
-        let three = app.buttons["pause-for-3"]
+        let three = app.buttons["For 3 days"]
         XCTAssertTrue(three.waitForExistence(timeout: 5))
         three.tap()
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 10))
