@@ -269,7 +269,7 @@ final class DayTests: JournalUITestCase {
         let days = el(app, "template-12-pause-days")
         XCTAssertTrue(days.waitForExistence(timeout: 10))
         XCTAssertTrue(NSPredicate(format: "label CONTAINS %@", "Paused for 7 days").evaluate(with: days))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["BackButton"].firstMatch.tap()
         app.buttons["settings-done"].tap()
         // Coming back to the page, it's still off it.
         XCTAssertTrue(el(app, "question-2").waitForNonExistence(timeout: 5))

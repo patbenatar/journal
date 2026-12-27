@@ -16,7 +16,10 @@ final class SettingsTests: JournalUITestCase {
 
     /// Back to the list (or the page before).
     private func back(_ app: XCUIApplication) {
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // By id: today's page sits under the sheet with its own bar.
+        let back = app.buttons["BackButton"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
     }
 
     /// Waits for an element's label to contain `text`.
@@ -29,6 +32,7 @@ final class SettingsTests: JournalUITestCase {
         let app = openSettings()
         // Each row: its words, and at most one line of state.
         XCTAssertTrue(labelled(app.buttons["template-12"], "With a message"))
+        reveal(app.buttons["renewal-setting-34"], in: app)
         XCTAssertTrue(labelled(app.buttons["renewal-setting-34"], "3 ideas"))
         snap("settings-top")
         reveal(app.buttons["sign-out"], in: app)
@@ -169,8 +173,8 @@ final class SettingsTests: JournalUITestCase {
         reorder.tap()
         XCTAssertTrue(labelled(app.buttons["reorder-renewals"], "Done"))
         snap("settings-reorder")
-        let remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Delete'")).firstMatch
-        XCTAssertTrue(remove.waitForExistence(timeout: 5), "each row can be removed while reordering")
+        // The row gains a remove control, which joins its label.
+        XCTAssertTrue(labelled(app.buttons["renewal-setting-31"], "Remove"), "each row can be removed while reordering")
         app.buttons["reorder-renewals"].tap()
         XCTAssertTrue(labelled(app.buttons["reorder-renewals"], "Reorder"))
     }
