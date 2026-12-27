@@ -16,7 +16,7 @@ module Api
 
     def update
       template = current_user.prompt_templates.find(params[:id])
-      template.update!(params.expect(prompt_template: [ :body, :active, :message ]))
+      template.update!(params.expect(prompt_template: [ :body, :active, :message, :paused_until ]))
       Prompts::ShareMessage.call(template) if template.saved_change_to_message?
       Prompts::JoinToday.call(template) if template.saved_changes.keys.intersect?(%w[body active message])
       render json: json(template)
@@ -44,6 +44,8 @@ module Api
 
     def json(template)
       template.slice(:id, :kind, :body, :message, :active, :position)
+        # Paused until this day (the first it's back); nil once it's over.
+        .merge(paused_until: (template.paused_until.iso8601 if template.paused_on?(current_user.today)))
     end
   end
 end

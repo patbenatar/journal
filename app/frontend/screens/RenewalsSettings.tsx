@@ -5,6 +5,7 @@ import { useAutosave } from "../lib/useAutosave"
 import { AutoTextarea } from "../components/AutoTextarea"
 import { RenewalIdeas } from "../components/RenewalIdeas"
 import { MessageField } from "../components/MessageField"
+import { PauseField } from "../components/PauseField"
 import { ChevronDown, ChevronUp, Minus, Plus, Trash } from "../components/Icons"
 
 // Settings → Renewals: small things to do for yourself, every day or now and
@@ -149,6 +150,12 @@ function RenewalRow({ renewal, first, last, focus, onName, onEvery, onMove, onRe
           {next === todayIso() ? "Due today" : `Next on ${parseIso(next).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`}
         </p>
       )}
+      <PauseField
+        saveKey={`renewal-${renewal.id}-pause`}
+        initial={renewal.paused_until}
+        save={(v, { keepalive }) => api.patch(`/api/renewals/${renewal.id}`, { renewal: { paused_until: v } }, { keepalive })}
+        what="renewal"
+      />
       <RenewalIdeas renewalId={renewal.id} initial={renewal.inspirations} />
       <RenewalMessage renewalId={renewal.id} initial={renewal.message} />
     </li>

@@ -5,6 +5,7 @@ import { AutoTextarea } from "../components/AutoTextarea"
 import { ChevronDown, ChevronUp, Plus, Sparkle, Trash } from "../components/Icons"
 import { ScreenHeader } from "../components/ScreenHeader"
 import { MessageField } from "../components/MessageField"
+import { PauseField } from "../components/PauseField"
 import { RenewalsSettings } from "./RenewalsSettings"
 
 const SCHEDULED_TASK =
@@ -368,6 +369,12 @@ function TemplateRow({ template, first, last, placeholder, focusId, onBody, onMo
             className="mt-0.5"
           />
         )}
+        <PauseField
+          saveKey={`template-${template.id}-pause`}
+          initial={template.paused_until}
+          save={(v, { keepalive }) => api.patch(`/api/prompt_templates/${template.id}`, { prompt_template: { paused_until: v } }, { keepalive })}
+          what="question"
+        />
       </div>
       <div className="flex shrink-0 items-center text-soft/70">
         <button type="button" aria-label="Move up" disabled={first} onClick={() => onMove(template, -1)} className="rounded-full p-1.5 disabled:opacity-25 active:bg-sage-wash"><ChevronUp /></button>

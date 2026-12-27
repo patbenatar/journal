@@ -245,4 +245,16 @@ class McpQuestionsTest < ActiveSupport::TestCase
       assert_equal [ 1, [ "Nowhere?" ] ], partly.values_at("saved", "not_saved")
     end
   end
+
+  test "a question paused in Settings is still an open slot for ChatGPT to fill" do
+    work = @user.prompt_templates.find_by!(body: "About work")
+    on(MONDAY) do
+      work.update!(paused_until: MONDAY + 3)
+      slots = tool("get_todays_questions")["data"]["open_slots"]
+      assert_includes slots.map { |s| s["slot_id"] }, work.id
+      saved = tool("submit_todays_questions", questions: [ { question: "What is work asking of you?", slot_id: work.id } ])["data"]
+      assert_equal [ work.id ], saved["slot_ids"]
+      assert_not page(MONDAY).shown_prompts.map(&:prompt_template_id).include?(work.id), "though the apps don't show it"
+    end
+  end
 end

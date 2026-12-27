@@ -1,5 +1,6 @@
 # A line of the user's daily-page configuration. See the migration for kinds.
 class PromptTemplate < ApplicationRecord
+  include Pausable
   KINDS = %w[fixed random].freeze
 
   belongs_to :user

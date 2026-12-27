@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_20_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -149,6 +149,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_000001) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.text "message", default: "", null: false
+    t.date "paused_until"
     t.index ["user_id", "kind", "position"], name: "index_prompt_templates_on_user_id_and_kind_and_position"
     t.index ["user_id"], name: "index_prompt_templates_on_user_id"
     t.check_constraint "kind::text = ANY (ARRAY['fixed'::character varying, 'random'::character varying]::text[])", name: "prompt_templates_kind_check"
@@ -164,6 +165,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_000001) do
     t.datetime "updated_at", null: false
     t.jsonb "inspirations", default: [], null: false
     t.text "message", default: "", null: false
+    t.date "paused_until"
     t.index ["user_id", "position"], name: "index_renewals_on_user_id_and_position"
     t.check_constraint "every_n_days >= 1 AND every_n_days <= 30", name: "renewals_every_n_days_check"
   end

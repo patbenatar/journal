@@ -62,3 +62,6 @@ export const Close = ({ className = "size-5" }: P) => (
 export const Minus = ({ className = "size-4" }: P) => (
   <svg {...base} className={className}><path d="M5 12h14" /></svg>
 )
+export const PauseIcon = ({ className = "size-5" }: P) => (
+  <svg {...base} className={className}><path d="M9 6v12M15 6v12" /></svg>
+)

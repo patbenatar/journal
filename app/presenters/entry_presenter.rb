@@ -7,8 +7,8 @@ module EntryPresenter
       date: entry.date.iso8601,
       notes: entry.notes,
       updated_at: entry.updated_at,
-      prompts: entry.entry_prompts.map { |p| prompt(p) },
-      renewals: entry.entry_renewals.map { |r| renewal(r) }
+      prompts: entry.shown_prompts.map { |p| prompt(p) },
+      renewals: entry.shown_renewals.map { |r| renewal(r) }
     }
   end
 

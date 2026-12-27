@@ -127,6 +127,9 @@ export type Renewal = {
   // Words to read (Markdown), opened from the renewal on the day page.
   message: string
   upcoming: string[]
+  // Paused until this day (the first it's back): today's page leaves it out
+  // unless it's done. Null when it isn't paused.
+  paused_until: string | null
 }
 
 export type EntrySummary = {
@@ -145,4 +148,7 @@ export type PromptTemplate = {
   message: string
   active: boolean
   position: number
+  // Paused until this day (the first it's back): today's page leaves it out
+  // unless it's answered. Null when it isn't paused.
+  paused_until: string | null
 }

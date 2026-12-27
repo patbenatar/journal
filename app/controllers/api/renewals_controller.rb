@@ -13,7 +13,7 @@ module Api
 
     def update
       renewal = current_user.renewals.find(params[:id])
-      renewal.update!(params.expect(renewal: [ :name, :every_n_days, :message, inspirations: [] ]))
+      renewal.update!(params.expect(renewal: [ :name, :every_n_days, :message, :paused_until, inspirations: [] ]))
       render json: json(renewal)
     end
 
@@ -43,6 +43,8 @@ module Api
         inspirations: renewal.inspirations,
         # Words to read (Markdown), opened from the day page.
         message: renewal.message,
+        # Paused until this day (the first it's back); nil once it's over.
+        paused_until: (renewal.paused_until.iso8601 if renewal.paused_on?(current_user.today)),
         # The next days a now-and-then renewal is due (empty for every day).
         upcoming: renewal.every_day? ? [] : renewal.upcoming(from: current_user.today).map(&:iso8601)
       }

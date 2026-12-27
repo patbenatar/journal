@@ -131,6 +131,13 @@ keep the `js` service running or `npm run build`).
   row like the name): its row's circle still finishes it, anywhere else opens
   the message in a sheet (`lib/markdown.tsx` renders it as React elements,
   never HTML) whose title has the same circle.
+- **Pausing.** A Settings question or renewal can be paused for 1–60 days
+  (`paused_until`, the first day it's back; `Pausable`). It only changes what
+  today's page shows (`Entry#shown_prompts` / `#shown_renewals`, used by
+  `EntryPresenter.full`): a paused one is left out unless already answered or
+  done. It's still laid out on pages and ChatGPT still sees and fills it over
+  MCP; resuming brings it back to today's page at once. Past pages show
+  everything.
 - **A question can carry a message** too (`entry_prompts.message`, Markdown):
   everyday ones from Settings (`prompt_templates.message`), fresh ones from
   ChatGPT (`submit_todays_questions` takes `{ question, message }`). An open

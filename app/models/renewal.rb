@@ -1,5 +1,6 @@
 # One of the user's daily renewals (see the migration).
 class Renewal < ApplicationRecord
+  include Pausable
   MAX_EVERY = 30
   MAX_INSPIRATIONS = 200
   MAX_INSPIRATION_LENGTH = 1000
