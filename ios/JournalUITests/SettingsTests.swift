@@ -239,7 +239,9 @@ final class SettingsTests: JournalUITestCase {
         XCTAssertTrue(app.staticTexts["Next: tomorrow"].waitForExistence(timeout: 5))
         snap("settings-renewals")
         back(app)
-        XCTAssertTrue(labelled(app.buttons["renewal-setting--1"], "Every 3 days"))
+        let row = app.buttons["renewal-setting--1"]
+        reveal(row, in: app)
+        XCTAssertTrue(labelled(row, "Every 3 days"))
     }
 
     func testARenewalsIdeas() {
