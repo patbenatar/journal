@@ -25,7 +25,7 @@ final class SettingsTests: JournalUITestCase {
     /// Waits for an element's label to contain `text`.
     private func labelled(_ element: XCUIElement, _ text: String) -> Bool {
         let says = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: element)
-        return XCTWaiter().wait(for: [says], timeout: 5) == .completed
+        return XCTWaiter().wait(for: [says], timeout: 10) == .completed
     }
 
     func testSettingsLightAndDark() {

@@ -43,13 +43,17 @@ class JournalUITestCase: XCTestCase {
         if tip.waitForExistence(timeout: 2) { tip.tap() }
     }
 
+    /// Opens the app menu and picks `item`, without waiting a minute for the
+    /// menu's animations to report done (see Quiescence).
     func openMenu(_ app: XCUIApplication, _ item: String) {
         let menu = app.buttons["app-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        menu.tap()
-        let button = app.buttons[item]
-        XCTAssertTrue(button.waitForExistence(timeout: 5))
-        button.tap()
+        Quiescence.skippingAnimations {
+            menu.tap()
+            let button = app.buttons[item]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            button.tap()
+        }
     }
 
     /// Waits for `element` to go away.
