@@ -14,47 +14,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Built once; every job after this tests the same products.
-  build:
-    runs-on: xcode-27
-    timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: ios
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Select Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version && sysctl -n hw.ncpu hw.memsize
-
-      - name: Generate the Xcode project
-        run: brew install xcodegen && xcodegen generate
-
-      - name: Build for testing
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing -project Journal.xcodeproj -scheme Journal \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO | tee xcodebuild.log | grep -E "error:|warning: |\*\*" || true
-          grep -q "\*\* TEST BUILD SUCCEEDED \*\*" xcodebuild.log
-          # A tarball keeps the apps' executable bits (artifact zips don't).
-          tar -czf products.tgz -C build Build/Products
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios-products
-          path: ios/products.tgz
-          retention-days: 1
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: ios-build-log
-          path: ios/xcodebuild.log
-
   # The tests, dealt over five machines (scripts/test_shard.py), one
   # simulator each: these VMs are too slow for parallel simulator clones.
+  # Each machine builds the app itself while its simulator boots (a cold
+  # boot takes minutes), rather than waiting for a separate build job.
   test:
-    needs: build
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
@@ -67,10 +31,8 @@ jobs:
     steps:
       - name: Select Xcode
         working-directory: .
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
 
-      # A cold boot takes minutes on these VMs: start it first, so it runs
-      # while the build downloads.
       - name: Boot a simulator
         id: sim
         working-directory: .
@@ -81,13 +43,14 @@ jobs:
 
       - uses: actions/checkout@v6
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: ios-products
-          path: ios
-
-      - name: Unpack the build
-        run: mkdir -p build && tar -xzf products.tgz -C build && ls build/Build/Products
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          brew install xcodegen && xcodegen generate
+          xcodebuild build-for-testing -project Journal.xcodeproj -scheme Journal \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|\*\*" || true
+          grep -q "\*\* TEST BUILD SUCCEEDED \*\*" build.log
 
       - name: Test
         run: |
@@ -116,13 +79,27 @@ jobs:
         if: failure() || cancelled()
         with:
           name: ios-test-log-${{ matrix.shard }}
-          path: ios/xcodebuild.log
+          path: |
+            ios/build.log
+            ios/xcodebuild.log
+
+      # Shard 0's build serves motion and layouts. A tarball keeps the apps'
+      # executable bits (artifact zips don't).
+      - name: Pack the build
+        if: ${{ !cancelled() && matrix.shard == 0 && hashFiles('ios/build/Build/Products/*.xctestrun') != '' }}
+        run: tar -czf products.tgz -C build Build/Products
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.shard == 0 && hashFiles('ios/products.tgz') != '' }}
+        with:
+          name: ios-products
+          path: ios/products.tgz
+          retention-days: 1
 
   # Card and horizon motion, recorded to video and cut into frames for review.
   # After the tests (only five macOS jobs run at once), whether or not they passed.
   motion:
-    needs: [build, test]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: test
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 35
     defaults:
@@ -177,8 +154,8 @@ jobs:
   # The main screens on other sizes: an unfolded iPhone Duo, iPads, and an
   # iPhone on its side. Screenshots only, for review.
   layouts:
-    needs: [build, test]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: test
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:

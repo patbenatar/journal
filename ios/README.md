@@ -8,8 +8,9 @@ Native SwiftUI app (iOS 26+), backed by the same JSON API as the web app
   from `project.yml`: run `xcodegen generate` in `ios/`; never hand-edit or
   commit `Journal.xcodeproj`.
 - Built and tested on GitHub Actions macOS runners (`.github/workflows/ios.yml`),
-  so no Mac is required. The app is built once, then the tests are dealt over
-  five machines (`scripts/test_shard.py`), one simulator each. Each run
+  so no Mac is required. The tests are dealt over five machines
+  (`scripts/test_shard.py`, balanced by each test's measured time), one
+  simulator each; each machine builds the app while its simulator boots. Each run
   uploads a **screenshot of every screen** (`ios-screenshots-0…4`: UI tests run against fixtures, `-ui-testing`, so they
   need no server), including the horizon at six times of day, light and dark,
   and frames of the motion tests (`ios-motion`). UI tests hold the sky still
