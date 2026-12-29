@@ -43,6 +43,20 @@ class JournalUITestCase: XCTestCase {
         if tip.waitForExistence(timeout: 2) { tip.tap() }
     }
 
+    /// Types into `field` once it has the cursor. A field that takes focus
+    /// by itself (an opened card, an empty message) can raise the keyboard
+    /// a moment before it holds the cursor, or lose it to a scroll, and
+    /// typing then fails; if the cursor hasn't arrived, tap the field.
+    func type(_ text: String, into field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        if XCTWaiter().wait(for: [expectation(for: focused, evaluatedWith: field)], timeout: 2) != .completed {
+            field.tap()
+            XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: focused, evaluatedWith: field)], timeout: 5), .completed,
+                           "\(field) never took the cursor", file: file, line: line)
+        }
+        field.typeText(text)
+    }
+
     /// Opens the app menu and picks `item`, without waiting a minute for the
     /// menu's animations to report done (see Quiescence).
     func openMenu(_ app: XCUIApplication, _ item: String) {
@@ -54,6 +68,21 @@ class JournalUITestCase: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 5))
             button.tap()
         }
+    }
+
+    /// Waits until `element` has stopped moving (a sheet rising, a card
+    /// gliding), so a tap lands where it is.
+    func waitForStill(_ element: XCUIElement, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), file: file, line: line)
+        let end = Date().addingTimeInterval(timeout)
+        var last = element.frame
+        while Date() < end {
+            usleep(300_000)
+            let now = element.frame
+            if now == last && element.isHittable { return }
+            last = now
+        }
+        XCTFail("\(element) kept moving", file: file, line: line)
     }
 
     /// Waits for `element` to go away.

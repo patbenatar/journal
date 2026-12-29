@@ -35,7 +35,7 @@ final class OfflineTests: JournalUITestCase {
         XCTAssertTrue(response.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         dismissKeyboardTip(app)
-        response.typeText("Written with no signal.")
+        type("Written with no signal.", into: response)
         XCTAssertTrue(waitForValue(response, "Written with no signal."))
         snap("offline-writing")
         sleep(1)

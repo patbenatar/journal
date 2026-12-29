@@ -122,7 +122,12 @@ final class RenewalsTests: JournalUITestCase {
         // Its circle in the sheet finishes it like the row's: the sheet goes and the mark lands.
         app.buttons["renewal-open-43"].tap()
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-        app.buttons["renewal-sheet-done"].tap()
+        // Wait for the sheet to finish rising: a tap on its circle while it
+        // slides up can miss.
+        XCTAssertTrue(app.staticTexts["Before sleep"].waitForExistence(timeout: 5))
+        let done = app.buttons["renewal-sheet-done"]
+        waitForStill(done)
+        done.tap()
         XCTAssertTrue(waitForGone(sheet), "the sheet goes as the mark flies")
         XCTAssertTrue(waitForGone(app.buttons["renewal-43"]), "and the row leaves the list")
         let landed = expectation(for: NSPredicate(format: "label == '3 of 7 done'"), evaluatedWith: line(app))
