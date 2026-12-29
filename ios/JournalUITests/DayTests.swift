@@ -25,7 +25,7 @@ final class DayTests: JournalUITestCase {
         XCTAssertTrue(app.buttons["stacked-prompt-2"].exists, "the card that was open goes back to its place")
         snap("day-card-opened")
 
-        response.typeText("I hope they'd just sit with me.")
+        type("I hope they'd just sit with me.", into: response)
         XCTAssertTrue(el(app, "save-saved").waitForExistence(timeout: 5), "writing saves by itself")
         XCTAssertFalse(el(app, "save-failed").exists, "and quietly")
     }
@@ -40,7 +40,7 @@ final class DayTests: JournalUITestCase {
         dismissKeyboardTip(app)
         let sentence = "I keep coming back to the walk by the water and how quiet it was. "
         for i in 0..<22 {
-            response.typeText(sentence)
+            type(sentence, into: response)
             // Past its first few lines the answer is as tall as its text, and,
             // typing at the end, its last line is the cursor's line.
             XCTAssertGreaterThanOrEqual((response.value as? String)?.count ?? 0, sentence.count * (i + 1) - 1, "every word typed arrives")
@@ -72,7 +72,7 @@ final class DayTests: JournalUITestCase {
         XCTAssertTrue(response.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         dismissKeyboardTip(app)
-        response.typeText("Still here.")
+        type("Still here.", into: response)
         let failed = el(app, "save-failed")
         XCTAssertFalse(failed.waitForExistence(timeout: 2), "a first failure is retried quietly")
         XCTAssertTrue(failed.waitForExistence(timeout: 20), "saving that keeps failing says so")
