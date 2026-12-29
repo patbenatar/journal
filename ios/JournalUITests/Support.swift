@@ -48,7 +48,12 @@ class JournalUITestCase: XCTestCase {
     /// a moment before it holds the cursor, or lose it to a scroll, and
     /// typing then fails; if the cursor hasn't arrived, tap the field.
     func type(_ text: String, into field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        // A multi-line field's cursor lives in a view inside it.
+        let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
+        let focused = NSPredicate { _, _ in
+            (field.value(forKey: "hasKeyboardFocus") as? Bool) == true
+                || field.descendants(matching: .any).matching(hasFocus).count > 0
+        }
         if XCTWaiter().wait(for: [expectation(for: focused, evaluatedWith: field)], timeout: 2) != .completed {
             field.tap()
             XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: focused, evaluatedWith: field)], timeout: 5), .completed,
