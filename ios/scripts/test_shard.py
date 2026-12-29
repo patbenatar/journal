@@ -5,8 +5,8 @@
 UI tests are read from JournalUITests/*.swift (every `func test…` in a
 class), leaving out MotionTests and LayoutTests, which have jobs of their
 own. They're dealt out longest first, each to the shard with the least
-work so far, using the rough durations below (anything not listed counts as
-the typical 30 s). Shard 0 also runs the unit tests.
+work so far, using the durations below (anything not listed counts as the
+typical 30 s). Shard 0 also runs the unit tests.
 
 Each shard runs on one simulator: parallel simulator clones on the CI VMs
 boot so slowly that they made things slower, not faster.
@@ -17,23 +17,63 @@ import sys
 
 SKIP = {"MotionTests", "LayoutTests"}
 TYPICAL = 30
-# Seconds, from CI logs (with the sky held still). Only the slow ones.
-SLOW = {
-    "SettingsTests/testPausingAQuestionAndResumingIt": 90,
-    "RenewalsTests/testThroughTheDay": 190,
-    "HorizonTests/testThroughTheDayLight": 90,
-    "HorizonTests/testThroughTheDayDark": 85,
-    "RenewalsTests/testFinishingTheDay": 95,
-    "RenewalsTests/testTheFullListStaysOpen": 85,
-    "ScreenshotTests/testSignInAndSignOut": 80,
-    "RenewalsTests/testNoRenewalsStillALineForTheQuestions": 75,
-    "OfflineTests/testWritingOfflineIsKeptAndSentLater": 75,
-    "RenewalsTests/testAnsweringAQuestionSendsItToTheLine": 70,
-    "SettingsTests/testSettingsLightAndDark": 75,
-    "DayTests/testALongAnswerKeepsTheWordsBeingWrittenInView": 70,
-    "OfflineTests/testSettingsChangeOffline": 60,
-    "OfflineTests/testANewDayOfflineIsLaidOutFromSettings": 60,
+# Seconds each test took on CI (run 52452415943, 2026-12-29). Refresh them
+# from a run's logs when shards come out uneven: the slowest shard sets the
+# time to results.
+SECONDS = {
+    "RenewalsTests/testThroughTheDay": 141,
+    "DayTests/testALongAnswerKeepsTheWordsBeingWrittenInView": 110,
+    "RenewalsTests/testFinishingTheDay": 101,
+    "HorizonTests/testThroughTheDayDark": 98,
+    "HorizonTests/testThroughTheDayLight": 95,
+    "SettingsTests/testPausingARenewal": 95,
+    "OfflineTests/testSettingsChangeOffline": 89,
+    "SettingsTests/testChoosingChatGPTShowsSetup": 85,
+    "OfflineTests/testWritingOfflineIsKeptAndSentLater": 71,
+    "SettingsTests/testPausingAQuestionAndResumingIt": 67,
+    "DayTests/testOpeningACardBelowALongAnswerGlidesItToTheTop": 65,
+    "OfflineTests/testANewDayOfflineIsLaidOutFromSettings": 62,
+    "ScreenshotTests/testSignInAndSignOut": 61,
+    "SettingsTests/testSettingsLightAndDark": 61,
+    "SettingsTests/testARenewalsIdeas": 54,
+    "SettingsTests/testARenewalsMessage": 53,
+    "SettingsTests/testDeletingFromItsPage": 49,
+    "RenewalsTests/testAnsweringAQuestionSendsItToTheLine": 47,
+    "DayTests/testAddingYourOwnQuestion": 46,
+    "DayTests/testPausingAQuestionFromItsCard": 46,
+    "SettingsTests/testAddingARenewalThatComesNowAndThen": 46,
+    "RenewalsTests/testAMessageOpensInASheetAndFinishesFromThere": 45,
+    "SettingsTests/testANewQuestionJoinsTodaysPage": 44,
+    "SettingsTests/testAQuestionsMessage": 44,
+    "RenewalsTests/testTheFullListStaysOpen": 41,
+    "DayTests/testOnlyASaveThatKeepsFailingIsShown": 40,
+    "DayTests/testTappingAnOpenQuestionFoldsItsCard": 40,
+    "SettingsTests/testSwipingARowPausesIt": 39,
+    "SettingsTests/testDisconnectingChatGPT": 36,
+    "DayTests/testOpeningACardFocusesItAndSaves": 35,
+    "DayTests/testOpeningAnAnsweredCardLandsOnItsTopWithoutTheKeyboard": 32,
+    "DayTests/testAQuestionsMessageOpensInASheet": 31,
+    "ScreenshotTests/testAWrongPasswordSaysSo": 31,
+    "SettingsTests/testAddingADailyQuestion": 30,
+    "DayTests/testPausingAnAnsweredQuestionKeepsItToday": 29,
+    "PastDaysTests/testPastDaysFromTheMenu": 29,
+    "DayTests/testOpensOnTheFirstUnansweredQuestion": 28,
+    "DayTests/testShowAllAndBack": 27,
+    "SettingsTests/testReorderingAndRemovingARenewal": 27,
+    "DayTests/testRemovingAQuestion": 25,
+    "DayTests/testAQuestionBeingWritten": 24,
+    "DayTests/testWaitingForChatGPT": 24,
+    "DayTests/testOpeningTheLastCardOnAShortPageGlidesItToTheTop": 21,
+    "RenewalsTests/testFinishingOneSendsItToTheLine": 18,
+    "RenewalsTests/testNoRenewalsStillALineForTheQuestions": 18,
+    "DayTests/testScrollingDownStopsAtTheLastCard": 17,
+    "RenewalsTests/testARenewalBringsItsIdea": 17,
+    "PastDaysTests/testADayWithoutAPageCanBeStarted": 16,
+    "PastDaysTests/testPastDaysDark": 13,
+    "RenewalsTests/testAPastDayKeepsItsRenewals": 13,
 }
+# The unit tests, which ride with shard 0, and their host app's launch.
+UNIT_TESTS = 80
 
 
 def tests():
@@ -54,11 +94,11 @@ def tests():
 
 def main():
     shard, shards = int(sys.argv[1]), int(sys.argv[2])
-    loads = [0] * shards
+    loads = [UNIT_TESTS] + [0] * (shards - 1)
     picks = [[] for _ in range(shards)]
-    for test in sorted(tests(), key=lambda t: (-SLOW.get(t, TYPICAL), t)):
+    for test in sorted(tests(), key=lambda t: (-SECONDS.get(t, TYPICAL), t)):
         i = loads.index(min(loads))
-        loads[i] += SLOW.get(test, TYPICAL)
+        loads[i] += SECONDS.get(test, TYPICAL)
         picks[i].append(test)
     args = [f"-only-testing:JournalUITests/{t}" for t in sorted(picks[shard])]
     if shard == 0:
