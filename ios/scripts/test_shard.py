@@ -8,8 +8,8 @@ own. They're dealt out longest first, each to the shard with the least
 work so far, using the rough durations below (anything not listed counts as
 the typical 30 s). Shard 0 also runs the unit tests.
 
-Within a shard xcodebuild spreads the tests over several simulator clones
-(-parallel-testing-worker-count), one class per clone at a time.
+Each shard runs on one simulator: parallel simulator clones on the CI VMs
+boot so slowly that they made things slower, not faster.
 """
 import pathlib
 import re

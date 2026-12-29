@@ -51,8 +51,8 @@ jobs:
           name: ios-build-log
           path: ios/xcodebuild.log
 
-  # The tests, dealt over three machines (scripts/test_shard.py), each
-  # running three simulators at once.
+  # The tests, dealt over five machines (scripts/test_shard.py), one
+  # simulator each: these VMs are too slow for parallel simulator clones.
   test:
     needs: build
     runs-on: xcode-27
@@ -60,15 +60,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1, 2, 3, 4]
     defaults:
       run:
         working-directory: ios
     steps:
-      - uses: actions/checkout@v6
-
       - name: Select Xcode
+        working-directory: .
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+
+      # A cold boot takes minutes on these VMs: start it first, so it runs
+      # while the build downloads.
+      - name: Boot a simulator
+        id: sim
+        working-directory: .
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in sorted(d.items()) if 'iOS' in k for x in v if x['name'] in ('iPhone 18 Pro', 'iPhone 17 Pro')]; print(c[-1]['udid'])")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID"
+
+      - uses: actions/checkout@v6
 
       - uses: actions/download-artifact@v4
         with:
@@ -78,21 +89,15 @@ jobs:
       - name: Unpack the build
         run: mkdir -p build && tar -xzf products.tgz -C build && ls build/Build/Products
 
-      - name: Pick a simulator
-        id: sim
-        run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in sorted(d.items()) if 'iOS' in k for x in v if x['name'] in ('iPhone 18 Pro', 'iPhone 17 Pro')]; print(c[-1]['udid'])")
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-
       - name: Test
         run: |
           set -o pipefail
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b > /dev/null
           xcodebuild test-without-building -xctestrun "$(ls build/Build/Products/*.xctestrun | head -1)" \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -resultBundlePath TestResults.xcresult \
-            -parallel-testing-enabled YES -parallel-testing-worker-count 3 \
-            $(python3 scripts/test_shard.py ${{ matrix.shard }} 3) \
-            | tee xcodebuild.log | grep -E "error:|Test Case.*(passed|failed)|Executed|\*\*" || true
+            $(python3 scripts/test_shard.py ${{ matrix.shard }} 5) \
+            | tee xcodebuild.log | grep -iE "error:|test case.*(passed|failed)|Executed|\*\*" || true
           grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" xcodebuild.log
 
       - name: Export screenshots
@@ -108,7 +113,7 @@ jobs:
           name: ios-screenshots-${{ matrix.shard }}
           path: ios/screenshots
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: ios-test-log-${{ matrix.shard }}
           path: ios/xcodebuild.log
@@ -117,7 +122,7 @@ jobs:
   motion:
     needs: build
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: ios
