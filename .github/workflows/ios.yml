@@ -119,8 +119,10 @@ jobs:
           path: ios/xcodebuild.log
 
   # Card and horizon motion, recorded to video and cut into frames for review.
+  # After the tests (only five macOS jobs run at once), whether or not they passed.
   motion:
-    needs: build
+    needs: [build, test]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: xcode-27
     timeout-minutes: 35
     defaults:
@@ -175,7 +177,8 @@ jobs:
   # The main screens on other sizes: an unfolded iPhone Duo, iPads, and an
   # iPhone on its side. Screenshots only, for review.
   layouts:
-    needs: build
+    needs: [build, test]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
