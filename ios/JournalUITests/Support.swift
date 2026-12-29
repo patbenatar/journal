@@ -6,10 +6,12 @@ class JournalUITestCase: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     /// Launches the app. `hour` pins the horizon's time of day so
-    /// screenshots are stable.
-    func launch(_ extra: [String] = [], dark: Bool = false, hour: Double = 9, fresh: Bool = true) -> XCUIApplication {
+    /// screenshots are stable. The sky holds still unless `drifting`: while
+    /// it moves, XCUITest waits up to a minute for the app to settle after
+    /// a menu or sheet opens over it.
+    func launch(_ extra: [String] = [], dark: Bool = false, hour: Double = 9, fresh: Bool = true, drifting: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-testing", "-ui-hour", String(hour)] + extra + (dark ? ["-ui-dark"] : [])
+        app.launchArguments = ["-ui-testing", "-ui-hour", String(hour)] + extra + (dark ? ["-ui-dark"] : []) + (drifting ? [] : ["-ui-still-sky"])
         if fresh { app.launchArguments += ["-journal.dayView.showAll", "NO", "-journal.renewals.expanded", "NO"] }
         app.launch()
         return app

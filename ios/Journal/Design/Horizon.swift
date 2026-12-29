@@ -121,10 +121,11 @@ struct HorizonView: View {
     var body: some View {
         let scrollOffset = scroll?.offset ?? 0
         // The sky drifts slowly; 20 frames a second is plenty and spares the battery.
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: reduceMotion)) { timeline in
+        let still = reduceMotion || UITestLaunch.stillSky
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { timeline in
             let hour = Sky.hour(at: timeline.date)
             // Slow time for drifting: a still frame with Reduce Motion.
-            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
+            let t = still ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
             HorizonCanvas(hour: hour, t: t, dark: scheme == .dark, height: height, followsDay: followsDay)
         }
         .frame(height: height)

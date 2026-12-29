@@ -8,10 +8,14 @@ Native SwiftUI app (iOS 26+), backed by the same JSON API as the web app
   from `project.yml`: run `xcodegen generate` in `ios/`; never hand-edit or
   commit `Journal.xcodeproj`.
 - Built and tested on GitHub Actions macOS runners (`.github/workflows/ios.yml`),
-  so no Mac is required. Each run uploads a **screenshot of every screen**
-  (`ios-screenshots`: UI tests run against fixtures, `-ui-testing`, so they need
-  no server), including the horizon at six times of day, light and dark, and
-  frames of the motion tests (`ios-motion`).
+  so no Mac is required. The app is built once, then the tests are dealt over
+  three machines (`scripts/test_shard.py`), each running three simulators at
+  once. Each run uploads a **screenshot of every screen**
+  (`ios-screenshots-0…2`: UI tests run against fixtures, `-ui-testing`, so they
+  need no server), including the horizon at six times of day, light and dark,
+  and frames of the motion tests (`ios-motion`). UI tests hold the sky still
+  (`-ui-still-sky`; MotionTests let it drift): while it moves, XCUITest waits
+  up to a minute for the app to settle whenever a menu or sheet opens.
 - Every push to `main` that touches `ios/` is signed and uploaded to
   **TestFlight** (`.github/workflows/testflight.yml`) once the App Store Connect
   secrets exist (below). The build number is the workflow run number.

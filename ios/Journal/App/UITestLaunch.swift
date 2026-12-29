@@ -13,6 +13,8 @@ import Foundation
 ///   -ui-keep-store           keep what the last launch kept on the device
 ///                            (otherwise it starts empty)
 ///   -ui-forget-today         …except today's page, as on a new day
+///   -ui-still-sky            the sky holds still (as with Reduce Motion), so
+///                            XCUITest isn't left waiting for it to settle
 enum UITestLaunch {
     static func value(after flag: String) -> String? {
         let args = ProcessInfo.processInfo.arguments
@@ -27,6 +29,7 @@ enum UITestLaunch {
     static var offline: Bool { flag("-ui-offline") }
     static var keepStore: Bool { flag("-ui-keep-store") }
     static var forgetToday: Bool { flag("-ui-forget-today") }
+    static var stillSky: Bool { flag("-ui-still-sky") }
 
     private static func flag(_ name: String) -> Bool {
         AppEnvironment.isUITesting && ProcessInfo.processInfo.arguments.contains(name)
