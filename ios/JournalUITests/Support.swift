@@ -48,18 +48,24 @@ class JournalUITestCase: XCTestCase {
     /// a moment before it holds the cursor, or lose it to a scroll, and
     /// typing then fails; if the cursor hasn't arrived, tap the field.
     func type(_ text: String, into field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        // A multi-line field's cursor lives in a view inside it.
-        let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
-        let focused = NSPredicate { _, _ in
-            (field.value(forKey: "hasKeyboardFocus") as? Bool) == true
-                || field.descendants(matching: .any).matching(hasFocus).count > 0
-        }
-        if XCTWaiter().wait(for: [expectation(for: focused, evaluatedWith: field)], timeout: 2) != .completed {
+        if !waitForCursor(in: field, timeout: 2) {
             field.tap()
-            XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: focused, evaluatedWith: field)], timeout: 5), .completed,
-                           "\(field) never took the cursor", file: file, line: line)
+            XCTAssertTrue(waitForCursor(in: field, timeout: 5), "\(field) never took the cursor", file: file, line: line)
         }
         field.typeText(text)
+    }
+
+    /// Whether `field`, or a view inside it (a multi-line field's cursor
+    /// lives in one), holds the cursor within `timeout`.
+    private func waitForCursor(in field: XCUIElement, timeout: TimeInterval) -> Bool {
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            if (field.value(forKey: "hasKeyboardFocus") as? Bool) == true
+                || field.descendants(matching: .any).matching(focused).count > 0 { return true }
+            usleep(200_000)
+        } while Date() < end
+        return false
     }
 
     /// Opens the app menu and picks `item`, without waiting a minute for the
