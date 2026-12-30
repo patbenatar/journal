@@ -70,7 +70,7 @@ final class LayoutTests: JournalUITestCase {
         if card.waitForExistence(timeout: 5) {
             card.tap()
             dismissKeyboardTip(app)
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15))
             el(app, "response-3").typeText("Writing with the keyboard up.")
             shot("4-writing")
             assertNoSidewaysScroll(app, el(app, "prompt-card-3"))

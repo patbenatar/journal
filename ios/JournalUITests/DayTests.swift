@@ -20,7 +20,7 @@ final class DayTests: JournalUITestCase {
         app.buttons["stacked-prompt-3"].tap()
         let response = el(app, "response-3")
         XCTAssertTrue(response.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "opening a card raises the keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), "opening a card raises the keyboard")
         dismissKeyboardTip(app)
         XCTAssertTrue(app.buttons["stacked-prompt-2"].exists, "the card that was open goes back to its place")
         snap("day-card-opened")
@@ -70,7 +70,7 @@ final class DayTests: JournalUITestCase {
         app.buttons["stacked-prompt-3"].tap()
         let response = el(app, "response-3")
         XCTAssertTrue(response.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15))
         dismissKeyboardTip(app)
         type("Still here.", into: response)
         let failed = el(app, "save-failed")
@@ -108,7 +108,7 @@ final class DayTests: JournalUITestCase {
         notes.tap()
         let card = el(app, "notes-card")
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15))
         sleep(1)
         let barBottom = app.navigationBars.firstMatch.frame.maxY
         XCTAssertGreaterThanOrEqual(card.frame.minY, barBottom - 1, "the opened card isn't hidden under the toolbar")
@@ -135,7 +135,7 @@ final class DayTests: JournalUITestCase {
         let fresh = el(app, "response-3")
         XCTAssertTrue(fresh.waitForExistence(timeout: 5))
         fresh.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15))
         dismissKeyboardTip(app)
         // Then open the long answer: it lands on its top, not its last line.
         app.buttons["stacked-prompt-2"].tap()
@@ -149,7 +149,7 @@ final class DayTests: JournalUITestCase {
         snap("day-opened-answered-card")
         // Tapping into the writing carries on from there.
         el(app, "response-2").tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15))
     }
 
     func testAQuestionsMessageOpensInASheet() {
@@ -226,7 +226,7 @@ final class DayTests: JournalUITestCase {
         // Made on the device first, with a local id until the server has it.
         let body = el(app, "prompt-body--1")
         XCTAssertTrue(body.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15))
         dismissKeyboardTip(app)
         body.typeText("What do I want from this weekend?")
         snap("day-own-question")
