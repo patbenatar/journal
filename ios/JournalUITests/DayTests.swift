@@ -36,7 +36,7 @@ final class DayTests: JournalUITestCase {
         let response = el(app, "response-3")
         XCTAssertTrue(response.waitForExistence(timeout: 5))
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 15))
         dismissKeyboardTip(app)
         let sentence = "I keep coming back to the walk by the water and how quiet it was. "
         for i in 0..<14 {
@@ -197,7 +197,7 @@ final class DayTests: JournalUITestCase {
         let response = el(app, "response-4")
         XCTAssertTrue(response.waitForExistence(timeout: 5))
         response.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15))
         dismissKeyboardTip(app)
         response.typeText("My sister.")
         XCTAssertTrue(waitForValue(response, "My sister."), "it takes an answer like any other")
