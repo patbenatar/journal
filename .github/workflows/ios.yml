@@ -40,12 +40,12 @@ jobs:
           # A tarball keeps the apps' executable bits (artifact zips don't).
           tar -czf products.tgz -C build Build/Products
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ios-products
           path: ios/products.tgz
           retention-days: 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: ios-build-log
@@ -107,12 +107,12 @@ jobs:
           xcrun xcresulttool export attachments --path TestResults.xcresult --output-path screenshots || true
           ls screenshots | wc -l
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ios-screenshots-${{ matrix.shard }}
           path: ios/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:
           name: ios-test-log-${{ matrix.shard }}
@@ -167,7 +167,7 @@ jobs:
           # Pulling frames has hung on a runner for half an hour; give it five minutes.
           perl -e 'alarm 300; exec @ARGV' swift scripts/extract_frames.swift motion.mp4 motion-frames 8 || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ios-motion
@@ -233,7 +233,7 @@ jobs:
           mkdir -p layouts
           xcrun xcresulttool export attachments --path Layouts.xcresult --output-path layouts || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: layouts-${{ matrix.device }}-${{ matrix.landscape == '1' && 'landscape' || 'portrait' }}
