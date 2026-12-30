@@ -164,7 +164,8 @@ jobs:
             | python3 -u -c 'import sys,time; s=float(sys.argv[1]); [print(f"{time.time()-s:7.2f} {l}", end="") for l in sys.stdin]' "$START" > motion.log || true
           kill -INT $REC; wait $REC || true
           grep -E "Test Case.*(started|passed|failed)" motion.log || true
-          swift scripts/extract_frames.swift motion.mp4 motion-frames 8 || true
+          # Pulling frames has hung on a runner for half an hour; give it five minutes.
+          perl -e 'alarm 300; exec @ARGV' swift scripts/extract_frames.swift motion.mp4 motion-frames 8 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
