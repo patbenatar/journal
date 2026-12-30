@@ -8,10 +8,11 @@ module Api
     end
 
     # Responses can be edited on any prompt; the prompt text itself only on
-    # ones the user wrote. `done` says the answer now counts on the day's line.
+    # ones the user wrote (not ones ChatGPT added). `done` says the answer now
+    # counts on the day's line.
     def update
       prompt = find_prompt
-      permitted = prompt.custom? ? [ :response, :body, :done ] : [ :response, :done ]
+      permitted = prompt.custom? && !prompt.from_chatgpt? ? [ :response, :body, :done ] : [ :response, :done ]
       attrs = params.expect(entry_prompt: permitted)
       done = attrs.delete(:done)
       prompt.assign_attributes(attrs)

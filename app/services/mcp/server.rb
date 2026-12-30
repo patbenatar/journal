@@ -49,6 +49,20 @@ module Mcp
               }
             },
             submitted_today: { type: "boolean", description: "True once submit_todays_questions has saved questions for today." },
+            added_questions: {
+              type: "array",
+              description: "Questions you've added to today's page with add_todays_questions (not their answers).",
+              items: {
+                type: "object",
+                properties: {
+                  question_id: { type: "integer" },
+                  question: { type: "string" },
+                  message: { type: "string", description: "Its message, if any." },
+                  answered: { type: "boolean" }
+                },
+                required: %w[question_id question answered]
+              }
+            },
             answered_fresh_questions: { type: "integer" },
             everyday_questions: { type: "array", items: { type: "string" } },
             recent_fresh_questions: { type: "array", items: { type: "string" } },
@@ -110,6 +124,53 @@ module Mcp
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
       },
       {
+        name: "add_todays_questions",
+        title: "Add questions to today's journal page",
+        description: "Adds extra questions to the end of today's page in the user's private journal, as the user can with the + on that page: questions beyond the fresh-question slots, for something on their mind today. Use submit_todays_questions to fill the slots; use this only for more. " \
+                     "Each can carry a message: more to read about it, in Markdown (a short passage, a few ideas to start from, a quote), which the user opens with \"Read more\" on the question's card; give one only when it helps. " \
+                     "A question already on today's page isn't added twice, so it's safe to retry. At most #{Prompts::Add::MAX_PER_CALL} at a time and #{Prompts::Add::MAX_PER_DAY} a day. To change a message later, use update_question_message with the question_id. " \
+                     "Success is status \"saved\" with the question_ids added; anything else means nothing was added, and the message says why.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            questions: {
+              type: "array", minItems: 1, maxItems: Prompts::Add::MAX_PER_CALL,
+              items: {
+                anyOf: [
+                  { type: "string", maxLength: Prompts::Submit::MAX_LENGTH },
+                  {
+                    type: "object",
+                    properties: {
+                      question: { type: "string", maxLength: Prompts::Submit::MAX_LENGTH },
+                      message: { type: "string", maxLength: Prompts::Submit::MAX_MESSAGE_LENGTH, description: "More to read about the question, in Markdown (# headings, - lists, **bold**, > quotes). Optional." }
+                    },
+                    required: [ "question" ],
+                    additionalProperties: false
+                  }
+                ]
+              },
+              description: "The questions to add, in order: a string, or { question, message } to give it more to read."
+            }
+          },
+          required: [ "questions" ],
+          additionalProperties: false
+        },
+        outputSchema: {
+          type: "object",
+          properties: {
+            status: { type: "string", enum: %w[saved not_saved], description: "\"saved\" means the questions are on today's page (added now, or already there)." },
+            date: { type: "string", format: "date", description: "The day they were added to." },
+            added: { type: "integer", description: "How many questions were added." },
+            question_ids: { type: "array", items: { type: "integer" }, description: "The question_id of each added question, in order." },
+            already_on_the_page: { type: "array", items: { type: "integer" }, description: "The question_id of each question that was already on today's page, so wasn't added again." },
+            not_saved: { type: "array", items: { type: "string" }, description: "Questions over the daily limit, which weren't added." },
+            message: { type: "string" }
+          },
+          required: %w[status date added message]
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+      },
+      {
         name: "get_journal_questions",
         title: "Get journal questions",
         description: "Returns every question assigned in the user's journal on a day or a range of days (at most #{MAX_READ_DAYS}), whether or not they answered it or wrote anything that day, oldest day first: the question, its full message (more to read, in Markdown, exactly as saved), its slot and whether it's been answered. It never returns the answers themselves (read_journal_pages does). " \
@@ -147,7 +208,7 @@ module Mcp
                         date: { type: "string", format: "date", description: "The day it was assigned to." },
                         slot_id: { type: [ "integer", "null" ], description: "Stable id of the setting the question comes from (the same every day, whatever the order); null for a question the user added to the page themselves." },
                         position: { type: "integer", description: "Its place on the day's page, from 1." },
-                        kind: { type: "string", enum: %w[everyday fresh own], description: "everyday: asked every day (Settings). fresh: a new one each day, from a slot's instructions. own: one the user added to that page." },
+                        kind: { type: "string", enum: %w[everyday fresh own added], description: "everyday: asked every day (Settings). fresh: a new one each day, from a slot's instructions. own: one the user added to that page. added: one you added with add_todays_questions." },
                         instructions: { type: [ "string", "null" ], description: "For a fresh question, the slot's instructions." },
                         question: { type: [ "string", "null" ], description: "The full question; null while it's still being written." },
                         message: { type: [ "string", "null" ], description: "The full message (Markdown), exactly as saved; null when there is none." },
@@ -306,6 +367,7 @@ module Mcp
       data = case params["name"]
       when "get_todays_questions" then todays_questions
       when "submit_todays_questions" then submit(args)
+      when "add_todays_questions" then add(args)
       when "get_journal_questions" then journal_questions(args)
       when "update_question_message" then update_message(args)
       when "list_journal_pages" then list_pages(args)
@@ -351,6 +413,9 @@ module Mcp
           }.compact
         end,
         submitted_today: prompts.any? { |p| p.random? && p.ready? && p.from_chatgpt? },
+        added_questions: prompts.select { |p| p.custom? && p.from_chatgpt? }.map do |p|
+          { question_id: p.id, question: p.body, message: p.message.presence, answered: p.answered? }.compact
+        end,
         answered_fresh_questions: prompts.count { |p| p.random? && p.answered? },
         everyday_questions: prompts.select(&:fixed?).map(&:body),
         recent_fresh_questions: recent_questions(entry.date),
@@ -393,6 +458,47 @@ module Mcp
       if result.ignored.any?
         data[:not_saved] = result.ignored
         data[:message] += " #{result.ignored.size} more didn't fit the open slots and weren't saved."
+      end
+      data
+    end
+
+    def add(args)
+      questions = args["questions"]
+      valid = ->(q) { q.is_a?(String) || (q.is_a?(Hash) && q["question"].is_a?(String) && (q["message"].nil? || q["message"].is_a?(String))) }
+      unless questions.is_a?(Array) && questions.any? && questions.all?(valid)
+        raise ToolError, "questions must be a non-empty array of strings or { question, message } objects"
+      end
+      if questions.size > Prompts::Add::MAX_PER_CALL
+        raise ToolError, "Add at most #{Prompts::Add::MAX_PER_CALL} questions at a time; nothing was added."
+      end
+
+      result = Prompts::Add.call(user: @user, questions: questions)
+      @diagnostics.merge!(submitted: questions.size, added: result.added.size, already: result.already_there.size, over: result.over_limit.size)
+      date = result.entry.date
+      if result.added.empty? && result.already_there.any? && result.over_limit.empty?
+        # What a retry looks like: they're all on the page already.
+        return { status: "saved", date: date.iso8601, added: 0, question_ids: [], already_on_the_page: result.already_there.map(&:id),
+                 message: "#{result.already_there.size == 1 ? 'That question is' : 'Those questions are'} already on today's page, so nothing new was added." }
+      end
+      if result.added.empty?
+        message = if result.over_limit.any?
+          "Nothing was added: #{Prompts::Add::MAX_PER_DAY} questions have already been added today, the most for one day."
+        else
+          "Nothing was added: every question was empty."
+        end
+        raise ToolError.new(message, { status: "not_saved", date: date.iso8601, added: 0, message: message })
+      end
+
+      added = result.added.size
+      data = { status: "saved", date: date.iso8601, added: added, question_ids: result.added.map(&:id),
+               message: "Added #{added} #{'question'.pluralize(added)} to today's page (#{date.strftime('%A, %B %-d')})." }
+      if result.already_there.any?
+        data[:already_on_the_page] = result.already_there.map(&:id)
+        data[:message] += " #{result.already_there.size} #{result.already_there.size == 1 ? 'was' : 'were'} already there."
+      end
+      if result.over_limit.any?
+        data[:not_saved] = result.over_limit
+        data[:message] += " #{result.over_limit.size} more went over the daily limit of #{Prompts::Add::MAX_PER_DAY} and weren't added."
       end
       data
     end

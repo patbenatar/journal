@@ -487,6 +487,11 @@ function useAnswerDone({ prompt, response, mode, onDone }: { prompt: EntryPrompt
   return { done: prompt.done, written: enough, popping: horizon.flying.has(key) }
 }
 
+/** A question the user added to the page with +, whose words they can edit. */
+function isOwnQuestion(prompt: EntryPrompt) {
+  return prompt.kind === "custom" && prompt.source !== "chatgpt"
+}
+
 function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, onActivate, onRemove, onRegenerate, onPause, onDone }: {
   prompt: EntryPrompt
   mode: CardMode
@@ -508,6 +513,9 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
   // The question's message, read in a sheet.
   const sheet = useReadingSheet<true>()
   const bodyRef = useRef<HTMLTextAreaElement>(null)
+  // A question the user added with + has editable words; one ChatGPT added
+  // (add_todays_questions) reads like any other question.
+  const ownQuestion = isOwnQuestion(prompt)
 
   const answer = useAnswerDone({ prompt, response, mode, onDone })
   const circle = <AnswerCircle {...answer} />
@@ -516,7 +524,7 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
     api.patch(`/api/entry_prompts/${prompt.id}`, { entry_prompt: { response: v } }, { keepalive }),
   )
   useAutosave(`prompt-${prompt.id}-body`, body, (v, { keepalive }) =>
-    prompt.kind === "custom"
+    ownQuestion
       ? api.patch(`/api/entry_prompts/${prompt.id}`, { entry_prompt: { body: v } }, { keepalive })
       : Promise.resolve(),
   )
@@ -543,11 +551,11 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
     onSelect: confirmIfAnswered("Remove this question and what you wrote?", onRemove),
   })
 
-  const note = prompt.kind === "random" ? (
+  const note = prompt.kind === "random" || (prompt.kind === "custom" && !ownQuestion) ? (
     <span className="inline-flex items-center gap-2 text-dusk">
       <Sparkle className="size-3" /> {prompt.source === "chatgpt" ? "Written for you by ChatGPT" : "Written for you today"}
     </span>
-  ) : prompt.kind === "custom" ? (
+  ) : ownQuestion ? (
     <span className="text-soft">Your question</span>
   ) : null
 
@@ -558,7 +566,7 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
         ? "Finding a question for you…"
         : prompt.status === "failed"
           ? "No question came through this time."
-          : (prompt.kind === "custom" ? body : prompt.body) || "Your own question"
+          : (ownQuestion ? body : prompt.body) || "Your own question"
     return (
       <StackedCard
         cardKey={promptKey(prompt)}
@@ -600,7 +608,7 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
                 <Refresh /> Try again
               </button>
             </div>
-          ) : prompt.kind === "custom" ? (
+          ) : ownQuestion ? (
             <AutoTextarea
               ref={bodyRef}
               value={body}
@@ -640,7 +648,7 @@ function PromptCard({ prompt, mode, endsPile, alone, isToday, onOpen, onClose, o
           placeholder="Write whatever comes…"
           aria-label={`Response to: ${prompt.body || "your prompt"}`}
           data-testid="prompt-response"
-          data-focus-target={prompt.kind === "custom" && !body.trim() ? undefined : ""}
+          data-focus-target={ownQuestion && !body.trim() ? undefined : ""}
           className="writing mt-4"
         />
       )}

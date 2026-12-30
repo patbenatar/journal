@@ -149,7 +149,7 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
     token = connect!["access_token"]
     assert_equal "journal", rpc(token, "initialize", protocolVersion: "2025-06-18").dig("result", "serverInfo", "name")
     tools = rpc(token, "tools/list").dig("result", "tools")
-    assert_equal %w[get_todays_questions submit_todays_questions get_journal_questions update_question_message list_journal_pages read_journal_pages search_journal], tools.map { |t| t["name"] }
+    assert_equal %w[get_todays_questions submit_todays_questions add_todays_questions get_journal_questions update_question_message list_journal_pages read_journal_pages search_journal], tools.map { |t| t["name"] }
     assert tools.first.dig("annotations", "readOnlyHint")
 
     data = rpc(token, "tools/call", name: "get_todays_questions", arguments: {}).dig("result", "structuredContent")
@@ -318,6 +318,69 @@ class OauthMcpTest < ActionDispatch::IntegrationTest
     assert refused["isError"]
     assert_equal [ "not_saved", 0 ], refused["structuredContent"].values_at("status", "saved")
     assert_equal %w[Answered Answered], page.entry_prompts.random.map(&:response)
+  end
+
+  test "ChatGPT adds more questions to today's page, each with something to read" do
+    token = connect!["access_token"]
+    page = Entries::Open.call(user: @user, date: @user.today)
+    before = page.entry_prompts.count
+
+    added = call(token, "add_todays_questions", questions: [ "What would make tonight gentle?", { question: "Who could you call?", message: "- Your sister\n- An old friend" } ])
+    assert_not added["isError"]
+    data = added["structuredContent"]
+    assert_equal [ "saved", @user.today.iso8601, 2 ], data.values_at("status", "date", "added")
+    news = EntryPrompt.find(data["question_ids"])
+    assert_equal [ "What would make tonight gentle?", "Who could you call?" ], news.map(&:body)
+    assert news.all? { |p| p.custom? && p.from_chatgpt? && p.ready? }
+    assert_equal [ "", "- Your sister\n- An old friend" ], news.map(&:message)
+    assert_equal before + 2, page.entry_prompts.count
+    assert news.first.position > page.entry_prompts.where.not(id: news.map(&:id)).maximum(:position), "at the end of the page"
+    assert_not page.entry_prompts.random.from_chatgpt.exists?, "the fresh-question slots are left alone"
+
+    # It shows on today's page, and the app says who wrote it.
+    sign_in @user
+    get "/api/entries/#{@user.today.iso8601}", as: :json
+    shown = response.parsed_body["prompts"].find { |p| p["id"] == news.last.id }
+    assert_equal [ "custom", "chatgpt", "- Your sister\n- An old friend" ], shown.values_at("kind", "source", "message")
+
+    # A retry doesn't add copies; get_todays_questions lists what was added.
+    again = call(token, "add_todays_questions", questions: [ "what would make tonight  gentle?" ])["structuredContent"]
+    assert_equal [ "saved", 0, [ news.first.id ] ], again.values_at("status", "added", "already_on_the_page")
+    assert_equal before + 2, page.entry_prompts.count
+    listed = call(token, "get_todays_questions")["structuredContent"]["added_questions"]
+    assert_equal [ [ news.first.id, "What would make tonight gentle?", nil, false ], [ news.last.id, "Who could you call?", "- Your sister\n- An old friend", false ] ],
+                 listed.map { |q| q.values_at("question_id", "question", "message", "answered") }
+    kinds = call(token, "get_journal_questions", from: @user.today.iso8601)["structuredContent"]["days"].sole["questions"].last(2).map { |q| q.values_at("kind", "written_by") }
+    assert_equal [ %w[added chatgpt] ] * 2, kinds
+
+    # Its message can be changed later, like any other question's.
+    updated = call(token, "update_question_message", question_id: news.first.id, message: "> Slow down.")["structuredContent"]
+    assert_equal "saved", updated["status"]
+    assert_equal "> Slow down.", news.first.reload.message
+
+    # The user can answer it but not rewrite ChatGPT's words.
+    patch "/api/entry_prompts/#{news.first.id}", params: { entry_prompt: { response: "A bath", body: "Mine now" } }, as: :json
+    assert_equal [ "A bath", "What would make tonight gentle?" ], news.first.reload.values_at(:response, :body)
+
+    # Bad input and the daily limit.
+    assert call(token, "add_todays_questions", questions: [])["isError"]
+    assert call(token, "add_todays_questions", questions: [ { message: "No question" } ])["isError"]
+    assert call(token, "add_todays_questions", questions: (1..6).map { |i| "Q#{i}?" })["isError"], "at most five at a time"
+    call(token, "add_todays_questions", questions: (3..9).first(5).map { |i| "Number #{i}?" })
+    call(token, "add_todays_questions", questions: [ "Number 8?", "Number 9?" ])
+    full = call(token, "add_todays_questions", questions: [ "Number 10?", "Number 11?" ])
+    assert_equal [ "saved", 1, [ "Number 11?" ] ], full["structuredContent"].values_at("status", "added", "not_saved")
+    refused = call(token, "add_todays_questions", questions: [ "Number 12?" ])
+    assert refused["isError"]
+    assert_equal [ "not_saved", 0 ], refused["structuredContent"].values_at("status", "added")
+    assert_equal Prompts::Add::MAX_PER_DAY, page.entry_prompts.custom.from_chatgpt.count
+  end
+
+  test "added questions only ever reach the token's own journal" do
+    other = create_user
+    call(connect!(other)["access_token"], "add_todays_questions", questions: [ "Theirs?" ])
+    assert_not @user.entries.exists?
+    assert_equal "Theirs?", other.entries.sole.entry_prompts.custom.sole.body
   end
 
   test "a server error comes back as JSON-RPC, says nothing was saved, and changes nothing" do

@@ -38,7 +38,7 @@ module Prompts
         date: date.iso8601,
         slot_id: prompt.prompt_template_id,
         position: position,
-        kind: KINDS.fetch(prompt.kind),
+        kind: prompt.custom? && prompt.from_chatgpt? ? "added" : KINDS.fetch(prompt.kind),
         instructions: prompt.random? ? prompt.instructions.presence : nil,
         question: written ? prompt.body : nil,
         message: written ? prompt.message.presence : nil,

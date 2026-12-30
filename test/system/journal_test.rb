@@ -338,4 +338,26 @@ class JournalTest < ApplicationSystemTestCase
     within("[data-testid=prompt-card][data-state=open]") { find("[data-testid=prompt-read]").click }
     within("[data-testid=prompt-sheet]") { assert_selector ".rn-message strong", text: "Rest" }
   end
+
+  test "a question ChatGPT added to today reads like its others, with its message" do
+    user = create_user
+    Entries::Open.call(user: user, date: user.today)
+    added = Prompts::Add.call(user: user, questions: [ { question: "Who could you call tonight?", message: "- Your sister\n- An old friend" } ]).added.sole
+    sign_in_as(user)
+
+    open_card "[data-testid=prompt-card][data-kind=custom]"
+    within "[data-testid=prompt-card][data-kind=custom][data-state=open]" do
+      assert_text "Written for you by ChatGPT"
+      assert_no_text "Your question"
+      assert_selector "[data-testid=prompt-body]", text: "Who could you call tonight?"
+      assert_no_field "Prompt" # its words aren't the user's to edit
+      find("[data-testid=prompt-read]").click
+    end
+    within("[data-testid=prompt-sheet]") { assert_selector ".rn-message li", count: 2 }
+    within("[data-testid=prompt-sheet]") { click_on "Close" }
+
+    within("[data-testid=prompt-card][data-kind=custom][data-state=open]") { find("[data-testid=prompt-response]").fill_in(with: "My sister") }
+    assert_saved
+    assert_equal [ "My sister", "Who could you call tonight?" ], added.reload.values_at(:response, :body)
+  end
 end
