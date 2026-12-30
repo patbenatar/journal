@@ -33,6 +33,7 @@ Legend: `[API][App]` (`x` done, `-` not needed).
 - [x][x] Ask for a different fresh question; try again after a failure
 - [x][x] Fresh question being written (shimmer, polling)
 - [x][x] Waiting for ChatGPT, and "Don't wait, write one now"
+- [x][x] A question ChatGPT added to today (MCP add_todays_questions, like your own +): reads like its others ("Written for you by ChatGPT", words not editable), with "Read more" when it has a message
 - [x][x] Notes ("Anything else on your mind?")
 - [x][x] A future day; a past day with no page ("Start a page")
 

@@ -329,7 +329,7 @@ struct DayView: View {
         case .notes: return .notes
         case .prompt(let id):
             let prompt = model.prompts.first { $0.id == id }
-            if prompt?.kind == .custom && model.body(id).trimmingCharacters(in: .whitespaces).isEmpty { return .body(id) }
+            if prompt?.isYourOwn == true && model.body(id).trimmingCharacters(in: .whitespaces).isEmpty { return .body(id) }
             return .response(id)
         }
     }
@@ -568,7 +568,7 @@ struct PromptCardContent: View {
         case .pending: return offline ? "Your fresh question comes when you're back online." : "Finding a question for you…"
         case .failed: return "No question came through this time."
         case .ready:
-            let text = prompt.kind == .custom ? body : prompt.body
+            let text = prompt.isYourOwn ? body : prompt.body
             return text.isEmpty ? "Your own question" : text
         }
     }
@@ -587,7 +587,7 @@ struct PromptCardContent: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // Your own question's text is editable, so tapping it
                     // edits rather than folds the card.
-                    .collapsesCard(prompt.kind != .custom || prompt.status != .ready)
+                    .collapsesCard(!prompt.isYourOwn || prompt.status != .ready)
                 options
             }
             if let message {
@@ -638,7 +638,7 @@ struct PromptCardContent: View {
 
     private var note: Text? {
         switch prompt.kind {
-        case .random:
+        case .random, .custom where !prompt.isYourOwn:
             Text("\(Image(systemName: "sparkle"))  \(prompt.source == "chatgpt" ? "Written for you by ChatGPT" : "Written for you today")")
                 .foregroundStyle(Color.dusk)
         case .custom:
@@ -679,7 +679,7 @@ struct PromptCardContent: View {
                     .font(.system(size: 15))
                     .tint(palette.accent)
             }
-        } else if prompt.kind == .custom {
+        } else if prompt.isYourOwn {
             TextField("What would you like to reflect on?", text: Binding(get: { model.body(prompt.id) }, set: { model.setBody(prompt.id, $0) }), axis: .vertical)
                 .font(.serif(questionSize))
                 .foregroundStyle(palette.soft)

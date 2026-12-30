@@ -227,7 +227,7 @@ final class DayModel {
         let snapshot = Entry(date: date.iso, notes: notes, prompts: prompts.map { p in
             var p = p
             p.response = response(p.id)
-            if p.kind == .custom { p.body = body(p.id) }
+            if p.isYourOwn { p.body = body(p.id) }
             return p
         }, renewals: renewals)
         saves.store.save(snapshot, Self.cacheName(date))

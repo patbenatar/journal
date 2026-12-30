@@ -8,7 +8,8 @@ import Foundation
 /// waiting for ChatGPT), `pending` (one is being written), `chatgpt` (ChatGPT
 /// writes fresh questions and is connected), `empty` (no past pages),
 /// `renewals-done` / `all-done` (every renewal and every question of today
-/// is done, so the line's finale shows), `no-renewals` (none set up).
+/// is done, so the line's finale shows), `no-renewals` (none set up),
+/// `chatgpt-added` (ChatGPT added a question of its own, with a message).
 struct FixtureTransport: APITransport {
     let store = FixtureStore(scenario: UITestLaunch.scenario)
 
@@ -82,7 +83,10 @@ actor FixtureStore {
                 ["id": 2, "kind": "fixed", "status": "ready", "source": "template", "template_id": 12, "body": "What am I avoiding today?",
                  "message": Self.avoidingMessage, "response": avoiding, "position": 1, "done": !avoiding.isEmpty, "completed_at": avoiding.isEmpty ? NSNull() : earlier],
                 fresh,
-            ],
+            ] + (scenario == "chatgpt-added" ? [
+                ["id": 4, "kind": "custom", "status": "ready", "source": "chatgpt", "body": "Who could you call tonight, just to hear their voice?",
+                 "message": "- Your sister\n- An old friend you miss", "response": "", "position": 3, "done": false, "completed_at": NSNull()],
+            ] : []),
         ]
         templates = [
             ["id": 11, "kind": "fixed", "body": "What am I feeling today? How does it present in my body?", "active": true, "position": 0],

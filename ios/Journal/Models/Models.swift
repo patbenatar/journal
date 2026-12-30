@@ -59,6 +59,9 @@ struct EntryPrompt: Codable, Sendable, Equatable, Identifiable {
     var templateId: Int?
 
     var waitingForChatGPT: Bool { status == .pending && source == "chatgpt" }
+    /// A question the user added with +, whose words they can edit. One
+    /// ChatGPT added (MCP add_todays_questions) reads like any other.
+    var isYourOwn: Bool { kind == .custom && source != "chatgpt" }
     var done: Bool { completedAt != nil }
 }
 

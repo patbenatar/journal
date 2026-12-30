@@ -173,6 +173,36 @@ final class DayTests: JournalUITestCase {
         XCTAssertFalse(app.buttons["prompt-read-3"].exists)
     }
 
+    func testAQuestionChatGPTAddedReadsLikeItsOthers() {
+        let app = waitForToday(launch(["-ui-scenario", "chatgpt-added"]))
+        let card = app.buttons["stacked-prompt-4"]
+        reveal(card, in: app)
+        card.tap()
+        let question = el(app, "question-4")
+        XCTAssertTrue(question.waitForExistence(timeout: 5), "its words are a question, not a field to edit")
+        XCTAssertFalse(el(app, "prompt-body-4").exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Written for you by ChatGPT")).firstMatch.exists, "it says who wrote it")
+        XCTAssertFalse(app.staticTexts["Your question"].exists)
+        snap("day-chatgpt-added")
+
+        let read = app.buttons["prompt-read-4"]
+        XCTAssertTrue(read.waitForExistence(timeout: 5))
+        read.tap()
+        let sheet = el(app, "prompt-sheet")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "An old friend you miss")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["prompt-sheet-close"].tap()
+        XCTAssertTrue(waitForGone(sheet))
+
+        let response = el(app, "response-4")
+        XCTAssertTrue(response.waitForExistence(timeout: 5))
+        response.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        dismissKeyboardTip(app)
+        response.typeText("My sister.")
+        XCTAssertTrue(waitForValue(response, "My sister."), "it takes an answer like any other")
+    }
+
     func testTappingAnOpenQuestionFoldsItsCard() {
         let app = waitForToday(launch())
         app.buttons["stacked-prompt-1"].tap()
