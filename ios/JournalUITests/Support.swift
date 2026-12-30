@@ -58,11 +58,10 @@ class JournalUITestCase: XCTestCase {
     /// Whether `field`, or a view inside it (a multi-line field's cursor
     /// lives in one), holds the cursor within `timeout`.
     private func waitForCursor(in field: XCUIElement, timeout: TimeInterval) -> Bool {
-        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        let hasCursor = { (element: XCUIElement) in element.exists && (element.value(forKey: "hasKeyboardFocus") as? Bool) == true }
         let end = Date().addingTimeInterval(timeout)
         repeat {
-            if (field.value(forKey: "hasKeyboardFocus") as? Bool) == true
-                || field.descendants(matching: .any).matching(focused).count > 0 { return true }
+            if hasCursor(field) || hasCursor(field.textViews.firstMatch) || hasCursor(field.textFields.firstMatch) { return true }
             usleep(200_000)
         } while Date() < end
         return false
